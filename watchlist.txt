@@ -2,3 +2,16 @@
 # Start small; add a domain only when you run that integration.
 unifi
 hue
+airthings
+apple_tv
+august
+flo
+lyric
+tradfri
+lutron_caseta
+mqtt
+nws
+spotify
+tplink
+unifiprotect
+waze_travel_time
