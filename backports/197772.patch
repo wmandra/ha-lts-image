@@ -1,0 +1,56 @@
+diff --git a/.github/renovate.json b/.github/renovate.json
+index 3037c2b3a..81b0c2ad1 100644
+--- a/.github/renovate.json
++++ b/.github/renovate.json
+@@ -126,6 +126,8 @@
+         "urllib3",
+         "certifi",
+         "orjson",
++        "meteorjson",
++        "meteorjson-orjson",
+         "PyYAML",
+         "Jinja2",
+         "cryptography",
+diff --git a/homeassistant/package_constraints.txt b/homeassistant/package_constraints.txt
+index c217ab3fd..ccdf72ea3 100644
+--- a/homeassistant/package_constraints.txt
++++ b/homeassistant/package_constraints.txt
+@@ -46,6 +46,8 @@ httpx==0.28.1
+ ifaddr==0.2.0
+ Jinja2==3.1.6
+ lru-dict==1.4.1
++meteorjson-orjson==0.1.0
++meteorjson==3.13.0
+ mutagen==1.48.1
+ openai==3.10.0
+ orjson==3.11.9
+diff --git a/pyproject.toml b/pyproject.toml
+index e205844f9..5355cb423 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -65,6 +65,12 @@ dependencies = [
+   # 3.12.0, which causes memory use to balloon, has been adjusted or a workaround
+   # is available.
+   "orjson==3.11.9",
++  # orjson has unpatched vulnerabilities and no fixed release. meteorjson is a
++  # patched fork; meteorjson-orjson redirects every `import orjson` to it,
++  # including the imports in our dependencies. The fork is only maintained
++  # until May 31, 2027.
++  "meteorjson==3.13.0",
++  "meteorjson-orjson==0.1.0",
+   "packaging>=23.1",
+   "psutil-home-assistant==0.0.1",
+   "python-slugify==9.1.2",
+diff --git a/requirements.txt b/requirements.txt
+index 6dbd2efbd..eed1d67d4 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -34,6 +34,8 @@ ifaddr==0.2.0
+ infrared-protocols==10.1.0
+ Jinja2==3.1.6
+ lru-dict==1.4.1
++meteorjson-orjson==0.1.0
++meteorjson==3.13.0
+ mutagen==1.48.1
+ orjson==3.11.9
+ packaging>=23.1

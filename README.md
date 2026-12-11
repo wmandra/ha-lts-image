@@ -15,6 +15,7 @@ bumps for the integrations we run, taken from later official releases.
 | `scripts/lts_bumps.py` | Finds the bump-only changes between the base and a later tag and, with `--apply`, cherry-picks them. |
 | `.github/workflows/lts-watch.yml` | Weekly report against the newest stable tag. Also runs the tests. Changes nothing. |
 | `.github/workflows/apply-bumps.yml` | Manual. Applies the bumps to a branch of the fork, runs the gates in the official image, opens a pull request on its LTS branch and merges it only when `auto_merge` is on and the gates passed. Dry run and no merge by default. Needs the `FORK_TOKEN` secret. |
+| `backports.txt`, `backports/` | Curated upstream PR numbers taken whatever they touch (applied after the bumps). A `backports/<PR>.patch` is a hand-adapted version used when the upstream commit does not apply cleanly to our base; the commit keeps the "(#PR)" subject so it is skipped once the base contains it. |
 | `scripts/apply_bumps.sh` | Step 1 of that workflow: prepares the branch locally, pushes nothing. |
 | `scripts/check_bumps.sh`, `scripts/walk_imports.py` | Step 2, the gates: the libraries install together under the base release's constraints, `pip check` is clean, and no watched integration module newly fails to import. Needs docker. |
 | `scripts/publish_bumps.sh` | Step 3: push, pull request, optional rebase-merge (keeps one commit per upstream PR, which the next run relies on). |

@@ -129,3 +129,49 @@ def test_write_lists_gives_the_final_library_versions_and_the_domains(tmp_path):
     lts_bumps.write_lists(out, lts_bumps.plan(repo, "2026.10.4", "2026.11.0", ["unifi"]))
     assert (out / "libs.txt").read_text() == "lib-unifi==3\n"
     assert (out / "domains.txt").read_text() == "unifi\n"
+
+
+def test_backports_are_applied_whatever_they_touch_and_their_pins_reach_libs_txt(tmp_path):
+    repo = make_repo(tmp_path)
+    commit(repo, "Use shim for orjson (#50)", {
+        "requirements.txt": "orjson==1\nmeteorjson-orjson==0.1.0\nmeteorjson==3.13.0\n",
+        "pyproject.toml": "# pins\n",
+    })
+    run(repo, "tag", "2026.11.0")
+    entries = lts_bumps.plan_backports(repo, "2026.10.4", "2026.11.0", ["50", "99"])
+    assert [(e["pr"], e["status"]) for e in entries] == [("50", "apply"), ("99", "manual")]
+    assert entries[0]["pins"] == ["meteorjson-orjson==0.1.0", "meteorjson==3.13.0", "orjson==1"]
+    out = tmp_path / "out"
+    lts_bumps.write_lists(out, entries)
+    assert (out / "libs.txt").read_text().splitlines() == entries[0]["pins"]
+    # once the PR is on the branch it is left out
+    run(repo, "checkout", "-q", "-b", "lts", "2026.10.4")
+    run(repo, "cherry-pick", "-x", entries[0]["sha"])
+    assert [e["pr"] for e in lts_bumps.plan_backports(repo, "2026.10.4", "2026.11.0", ["50"], "HEAD")] == []
+
+
+def test_read_backports_ignores_comments(tmp_path):
+    f = tmp_path / "b.txt"
+    f.write_text("# header\n\n197772  # note\n 5 \n")
+    assert lts_bumps.read_backports(f) == ["197772", "5"]
+    assert lts_bumps.read_backports(tmp_path / "missing.txt") == []
+
+
+def test_an_adapted_patch_replaces_the_cherry_pick_and_keeps_the_pr_subject(tmp_path):
+    repo = make_repo(tmp_path)
+    commit(repo, "Other change (#40)", {"requirements_all.txt": "x\nz\n"})
+    commit(repo, "Use shim (#50)", {"requirements_all.txt": "x\nz\nshim==1\n"})
+    run(repo, "tag", "2026.11.0")
+    run(repo, "checkout", "-q", "-b", "lts", "2026.10.4")
+    patches = tmp_path / "backports"
+    patches.mkdir()
+    (patches / "50.patch").write_text(
+        "diff --git a/requirements_all.txt b/requirements_all.txt\n--- a/requirements_all.txt\n+++ b/requirements_all.txt\n"
+        "@@ -1 +1,2 @@\n x\n+shim==1\n")
+    entries = lts_bumps.plan_backports(repo, "2026.10.4", "2026.11.0", ["50"], "HEAD", patches)
+    assert entries[0]["patch"]
+    lts_bumps.apply(repo, "2026.10.4", entries)
+    assert entries[0]["applied"] == "ok"
+    assert subprocess.run(["git", "-C", str(repo), "log", "-1", "--format=%s"], capture_output=True,
+                          text=True).stdout.strip() == "Use shim (#50)"
+    assert lts_bumps.plan_backports(repo, "2026.10.4", "2026.11.0", ["50"], "HEAD", patches) == []

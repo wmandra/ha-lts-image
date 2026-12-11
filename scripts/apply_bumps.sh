@@ -54,12 +54,12 @@ PY
 )
 git sparse-checkout init --cone
 # shellcheck disable=SC2086
-git sparse-checkout set $DIRS
+git sparse-checkout set $DIRS .github
 BRANCH="bumps/$TARGET"
 git checkout --quiet -B "$BRANCH" "origin/$FORK_BRANCH"
 
 python3 "$ROOT/scripts/lts_bumps.py" --repo . --base "$BASE" --target "$TARGET" \
-  --watchlist "$ROOT/watchlist.txt" --applied-ref HEAD --apply --out "$OUT"
+  --watchlist "$ROOT/watchlist.txt" --backports "$ROOT/backports.txt" --applied-ref HEAD --apply --out "$OUT"
 
 APPLIED=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(sum(1 for e in d['entries'] if e.get('applied')=='ok'))" "$OUT/report.json")
 echo "applied=$APPLIED"

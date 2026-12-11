@@ -10,6 +10,8 @@ base tag and a target tag, and sorts the PRs that touch a watched integration's 
   blocked  an earlier PR for the same library needed manual work, so later bumps are held back
            (they may depend on that code change)
 
+Curated backports (backports.txt, upstream PR numbers) are applied after the bumps whatever they touch.
+
 With --apply it cherry-picks the "apply" PRs, oldest first, onto the current branch.
 """
 from __future__ import annotations
@@ -37,6 +39,18 @@ def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
 def read_watchlist(path: Path) -> list[str]:
     lines = (line.split("#", 1)[0].strip() for line in path.read_text().splitlines())
     return [line for line in lines if line]
+
+
+def read_backports(path: Path) -> list[str]:
+    """Upstream PR numbers to take whatever they touch, one per line; '#' starts a comment."""
+    if not path.exists():
+        return []
+    numbers = []
+    for line in path.read_text().splitlines():
+        token = line.split("#", 1)[0].strip()
+        if token:
+            numbers.append(token)
+    return numbers
 
 
 def latest_stable_tag(repo: Path) -> str:
@@ -134,6 +148,41 @@ def plan(repo: Path, base: str, target: str, watch: list[str], applied_ref: str 
     return entries
 
 
+PIN = re.compile(r"^\+([A-Za-z0-9_.\-]+)==([^\s;#]+)")
+PIN_FILES = ("requirements.txt", "requirements_all.txt")
+
+
+def plan_backports(repo: Path, base: str, target: str, numbers: list[str], applied_ref: str | None = None,
+                   patch_dir: Path | None = None) -> list[dict]:
+    """Entries for the curated PRs: apply when they are in base..target and not yet on the branch.
+
+    PRs already on the branch (or in the base) are left out. A PR that is not in the target tag yet needs
+    manual work (it may be merged upstream but not released). When patch_dir/<PR>.patch exists it is a hand-adapted
+    version for our base (the upstream commit does not apply cleanly) and is used instead of the cherry-pick.
+    """
+    if not numbers:
+        return []
+    present = pr_numbers_in(repo, applied_ref or base)
+    found = {c["pr"]: c for c in commits_between(repo, base, target, applied_ref) if c["pr"]}
+    entries = []
+    for n in numbers:
+        if n in present:
+            continue
+        c = found.get(n)
+        if c is None:
+            entries.append({"pr": n, "sha": None, "subject": f"(#{n})", "domains": [], "libraries": [], "pins": [],
+                            "kind": "backport", "status": "manual", "reason": f"not in {target}"})
+            continue
+        diff = git(repo, "show", "-U0", "--format=", c["sha"], "--", *PIN_FILES).stdout
+        pins = sorted({f"{m.group(1)}=={m.group(2)}" for m in map(PIN.match, diff.splitlines()) if m})
+        patch = patch_dir / f"{n}.patch" if patch_dir else None
+        patch = patch if patch and patch.exists() else None
+        entries.append({"pr": n, "sha": c["sha"], "subject": c["subject"], "domains": [], "libraries": [],
+                        "pins": pins, "kind": "backport", "status": "apply", "patch": str(patch) if patch else None,
+                        "reason": "curated backport" + (" (adapted patch)" if patch else "")})
+    return entries
+
+
 def net_effect(entries: list[dict]) -> dict[str, dict]:
     """Per library: the version we start from and the version the 'apply' bumps reach."""
     result: dict[str, dict] = {}
@@ -151,6 +200,7 @@ def write_lists(out: Path, entries: list[dict]) -> None:
     """libs.txt: the library versions the bumps reach (for pip); domains.txt: the integrations they touch."""
     out.mkdir(parents=True, exist_ok=True)
     libs = [f"{name}=={v['to']}" for name, v in sorted(net_effect(entries).items())]
+    libs += sorted({pin for e in entries if e["status"] == "apply" for pin in e.get("pins", [])})
     domains = sorted({d for e in entries if e["status"] == "apply" for d in e["domains"]})
     (out / "libs.txt").write_text("".join(f"{line}\n" for line in libs))
     (out / "domains.txt").write_text("".join(f"{d}\n" for d in domains))
@@ -159,9 +209,10 @@ def write_lists(out: Path, entries: list[dict]) -> None:
 def markdown(base: str, target: str, watch: list[str], entries: list[dict]) -> str:
     entries = [e for e in entries if e["status"] != "ignored"]
     counts = {s: sum(1 for e in entries if e["status"] == s) for s in ("apply", "manual", "blocked")}
+    backports = sum(1 for e in entries if e.get("kind") == "backport" and e["status"] == "apply")
     lines = [f"# Library bumps: {base} to {target}", "",
              f"Watched integrations: {', '.join(watch)}", "",
-             f"{counts['apply']} to apply, {counts['manual']} need manual work, {counts['blocked']} blocked.", ""]
+             f"{counts['apply']} to apply ({backports} of them curated backports), {counts['manual']} need manual work, {counts['blocked']} blocked.", ""]
     net = net_effect(entries)
     if net:
         lines += ["## Net effect of the bumps to apply", ""]
@@ -174,7 +225,10 @@ def markdown(base: str, target: str, watch: list[str], entries: list[dict]) -> s
             continue
         lines += [f"## {title}", ""]
         for e in rows:
-            libs = ", ".join(f"{lib['name']} {lib['old']} to {lib['new']}" for lib in e["libraries"]) or "no version change"
+            libs = ", ".join(f"{lib['name']} {lib['old']} to {lib['new']}" for lib in e["libraries"])
+            if e.get("kind") == "backport":
+                libs = "backport" + (": " + ", ".join(e["pins"]) if e.get("pins") else "")
+            libs = libs or "no version change"
             extra = f" ({e['reason']})" if e["reason"] else ""
             title = PR_NUMBER.sub("", e["subject"]).strip()
             lines.append(f"- #{e['pr']} {title}: {libs}{extra}")
@@ -187,6 +241,15 @@ def apply(repo: Path, base: str, entries: list[dict]) -> None:
         raise SystemExit(f"HEAD is not based on {base}; check out a branch cut from that tag first")
     for e in entries:
         if e["status"] != "apply":
+            continue
+        if e.get("patch"):
+            r = git(repo, "apply", "--index", e["patch"], check=False)
+            if r.returncode == 0:
+                git(repo, "commit", "-q", "-m", f"{e['subject']}\n\nAdapted backport of upstream commit {e['sha']}.")
+                e["applied"] = "ok"
+                continue
+            git(repo, "reset", "-q", "--hard", "HEAD", check=False)
+            e["applied"], e["status"], e["reason"] = "conflict", "manual", "adapted patch no longer applies"
             continue
         r = git(repo, "cherry-pick", "-x", e["sha"], check=False)
         if r.returncode == 0:
@@ -211,6 +274,7 @@ def main() -> None:
     p.add_argument("--base", help="base tag; default: the first line of BASE_TAG")
     p.add_argument("--target", default="latest", help="target tag or 'latest' (newest stable tag)")
     p.add_argument("--watchlist", type=Path, default=Path("watchlist.txt"))
+    p.add_argument("--backports", type=Path, default=Path("backports.txt"), help="curated upstream PR numbers")
     p.add_argument("--base-tag-file", type=Path, default=Path("BASE_TAG"))
     p.add_argument("--out", type=Path, help="directory for report.json and report.md")
     p.add_argument("--applied-ref", help="skip PRs already present in this ref (default: the base tag); use HEAD on the LTS branch")
@@ -220,6 +284,8 @@ def main() -> None:
     target = latest_stable_tag(a.repo) if a.target == "latest" else a.target
     watch = read_watchlist(a.watchlist)
     entries = plan(a.repo, base, target, watch, a.applied_ref)
+    entries += plan_backports(a.repo, base, target, read_backports(a.backports), a.applied_ref,
+                             a.backports.parent / "backports")
     if a.apply:
         apply(a.repo, base, entries)
     report = markdown(base, target, watch, entries)
