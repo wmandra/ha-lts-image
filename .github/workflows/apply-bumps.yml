@@ -1,7 +1,8 @@
 name: Apply bumps
 
-# Applies the library bumps for the integrations in watchlist.txt to a branch of the fork and opens a pull request
-# on the fork's LTS branch for review. The default is a dry run: it does everything on the runner but pushes nothing.
+# Applies the library bumps for the integrations in watchlist.txt to a branch of the fork, runs the gates inside the
+# official image of the base release, opens a pull request on the fork's LTS branch and, only when auto_merge is on and
+# the gates passed, merges it. The default is a dry run: it does everything on the runner but pushes nothing.
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +14,10 @@ on:
         description: "Dry run: apply on the runner only, push nothing and open no pull request"
         type: boolean
         default: true
+      auto_merge:
+        description: "Merge the pull request when the gates pass (ignored on a dry run)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,10 +39,28 @@ jobs:
       - name: Apply the bumps
         env:
           FORK_URL: https://x-access-token:${{ secrets.FORK_TOKEN }}@github.com/wmandra/core.git
-          GH_TOKEN: ${{ secrets.FORK_TOKEN }}
           TARGET: ${{ inputs.target }}
-          DRY_RUN: ${{ inputs.dry_run }}
         run: scripts/apply_bumps.sh
+
+      - name: Gates (install check and import check in the official image)
+        id: gates
+        continue-on-error: true
+        run: scripts/check_bumps.sh
+
+      - name: Publish (push, pull request, optional merge)
+        env:
+          FORK_URL: https://x-access-token:${{ secrets.FORK_TOKEN }}@github.com/wmandra/core.git
+          GH_TOKEN: ${{ secrets.FORK_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          AUTO_MERGE: ${{ inputs.auto_merge }}
+          GATES: ${{ steps.gates.outcome }}
+        run: scripts/publish_bumps.sh
+
+      - name: Gate result
+        if: always()
+        run: |
+          echo "## Gates: ${{ steps.gates.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f report/gates.log ]; then echo '```' >> "$GITHUB_STEP_SUMMARY"; tail -n 40 report/gates.log >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Show the report
         if: always()

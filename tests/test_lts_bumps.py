@@ -118,3 +118,14 @@ def test_prs_already_on_the_lts_branch_are_skipped_with_applied_ref(tmp_path):
     run(repo, "checkout", "dev")
     entries = lts_bumps.plan(repo, "2026.10.4", "2026.11.0", ["unifi"], applied_ref="lts")
     assert [e["pr"] for e in entries] == ["63"]
+
+
+def test_write_lists_gives_the_final_library_versions_and_the_domains(tmp_path):
+    repo = make_repo(tmp_path)
+    for n in (2, 3):
+        commit(repo, f"Bump lib-unifi to {n} (#{70 + n})", {"homeassistant/components/unifi/manifest.json": manifest("unifi", str(n))})
+    run(repo, "tag", "2026.11.0")
+    out = tmp_path / "out"
+    lts_bumps.write_lists(out, lts_bumps.plan(repo, "2026.10.4", "2026.11.0", ["unifi"]))
+    assert (out / "libs.txt").read_text() == "lib-unifi==3\n"
+    assert (out / "domains.txt").read_text() == "unifi\n"

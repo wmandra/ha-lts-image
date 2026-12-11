@@ -147,6 +147,15 @@ def net_effect(entries: list[dict]) -> dict[str, dict]:
     return result
 
 
+def write_lists(out: Path, entries: list[dict]) -> None:
+    """libs.txt: the library versions the bumps reach (for pip); domains.txt: the integrations they touch."""
+    out.mkdir(parents=True, exist_ok=True)
+    libs = [f"{name}=={v['to']}" for name, v in sorted(net_effect(entries).items())]
+    domains = sorted({d for e in entries if e["status"] == "apply" for d in e["domains"]})
+    (out / "libs.txt").write_text("".join(f"{line}\n" for line in libs))
+    (out / "domains.txt").write_text("".join(f"{d}\n" for d in domains))
+
+
 def markdown(base: str, target: str, watch: list[str], entries: list[dict]) -> str:
     entries = [e for e in entries if e["status"] != "ignored"]
     counts = {s: sum(1 for e in entries if e["status"] == s) for s in ("apply", "manual", "blocked")}
@@ -220,6 +229,7 @@ def main() -> None:
         (a.out / "report.md").write_text(report + "\n")
         (a.out / "report.json").write_text(json.dumps(
             {"base": base, "target": target, "watch": watch, "entries": entries}, indent=2) + "\n")
+        write_lists(a.out, entries)
 
 
 if __name__ == "__main__":

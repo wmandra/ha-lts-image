@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Apply the library bumps for the watch list to a branch of the fork and open a pull request.
+# Apply the library bumps for the watch list to a branch of the fork (a local working copy). Does not push.
+# Then run check_bumps.sh (the gates) and publish_bumps.sh (push, pull request, optional merge).
 #
 # Environment:
 #   FORK_URL      clone URL of the fork (with a token in it when run in CI), for example https://github.com/wmandra/core
-#   GH_TOKEN      token for gh (CI: the fork token); only needed when DRY_RUN=false
 #   UPSTREAM_URL  default https://github.com/home-assistant/core
 #   BASE          base tag; default: first line of BASE_TAG
 #   TARGET        target tag or "latest" (default)
 #   FORK_BRANCH   the LTS branch; default lts/<year>.<month> of the base
-#   DRY_RUN       true (default): apply on the runner only; false: push the branch and open or update the pull request
+#   OUT           directory for the report and run.env (default ./report)
 # Run from the root of this repository.
 set -euo pipefail
 
@@ -16,7 +16,6 @@ set -euo pipefail
 UPSTREAM_URL="${UPSTREAM_URL:-https://github.com/home-assistant/core}"
 BASE="${BASE:-$(head -n1 BASE_TAG)}"
 TARGET="${TARGET:-latest}"
-DRY_RUN="${DRY_RUN:-true}"
 FORK_BRANCH="${FORK_BRANCH:-lts/$(echo "$BASE" | cut -d. -f1,2)}"
 ROOT="$(pwd)"
 WORK="${WORK:-$ROOT/fork-work}"
@@ -33,7 +32,7 @@ if [ "$TARGET" = latest ]; then
   TARGET=$(git ls-remote --tags --refs upstream '20*' | sed 's|.*refs/tags/||' \
     | grep -E '^[0-9]{4}\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
 fi
-echo "base=$BASE target=$TARGET branch=$FORK_BRANCH dry_run=$DRY_RUN"
+echo "base=$BASE target=$TARGET branch=$FORK_BRANCH"
 
 # Upstream history for the base and the target (commits and trees only). 60 days before the base tag
 # covers the point where its release branch left dev.
@@ -64,22 +63,12 @@ python3 "$ROOT/scripts/lts_bumps.py" --repo . --base "$BASE" --target "$TARGET" 
 
 APPLIED=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(sum(1 for e in d['entries'] if e.get('applied')=='ok'))" "$OUT/report.json")
 echo "applied=$APPLIED"
-if [ "$APPLIED" = 0 ]; then
-  echo "Nothing new to apply."
-  exit 0
-fi
 git log --oneline "origin/$FORK_BRANCH..HEAD"
-
-if [ "$DRY_RUN" != false ]; then
-  echo "Dry run: nothing pushed."
-  exit 0
-fi
-
-FORK_REPO=$(echo "$FORK_URL" | sed -E 's|.*github.com[/:]||; s|\.git$||')
-git push --force origin "$BRANCH"
-TITLE="Library bumps for the watched integrations, up to $TARGET"
-if [ "$(gh pr list --repo "$FORK_REPO" --head "$BRANCH" --base "$FORK_BRANCH" --state open --json number --jq length)" = 0 ]; then
-  gh pr create --repo "$FORK_REPO" --base "$FORK_BRANCH" --head "$BRANCH" --title "$TITLE" --body-file "$OUT/report.md"
-else
-  gh pr edit "$BRANCH" --repo "$FORK_REPO" --title "$TITLE" --body-file "$OUT/report.md"
-fi
+cat > "$OUT/run.env" <<ENV
+BASE=$BASE
+TARGET=$TARGET
+FORK_BRANCH=$FORK_BRANCH
+BRANCH=$BRANCH
+WORK=$WORK
+APPLIED=$APPLIED
+ENV

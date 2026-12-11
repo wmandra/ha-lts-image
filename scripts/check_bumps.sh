@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# The gates for the bumps that apply_bumps.sh has just applied, run inside the official image of the base release:
+#   1. the bumped libraries install together under that release's package constraints (pip dry run)
+#   2. after installing them, pip check is clean and no module of the watched integrations fails to import that
+#      did not already fail before the install
+# Environment: BASE (default: first line of BASE_TAG), IMAGE (default homeassistant/home-assistant:$BASE), OUT.
+# Needs docker. Exit code 1 when a gate fails. Writes $OUT/gates.log.
+set -euo pipefail
+
+BASE="${BASE:-$(head -n1 BASE_TAG)}"
+IMAGE="${IMAGE:-homeassistant/home-assistant:$BASE}"
+OUT="${OUT:-$PWD/report}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+if [ ! -s "$OUT/libs.txt" ]; then
+  echo "No libraries to check." | tee "$OUT/gates.log"
+  exit 0
+fi
+
+cp "$ROOT/scripts/walk_imports.py" "$OUT/walk_imports.py"
+cat > "$OUT/inside.sh" <<'INNER'
+set -eu
+CONS=$(python3 -c "import homeassistant, os; print(os.path.join(os.path.dirname(homeassistant.__file__), 'package_constraints.txt'))")
+echo "== libraries to install"; cat /check/libs.txt
+echo "== gate 1: the libraries install together under the constraints of the base release (dry run)"
+pip install --dry-run --quiet -r /check/libs.txt -c "$CONS"
+echo "ok"
+echo "== modules that fail to import before the install (the baseline)"
+python3 /check/walk_imports.py /check/domains.txt > /tmp/before.txt || true
+cat /tmp/before.txt
+echo "== gate 2: install, pip check, import again"
+pip install --quiet -r /check/libs.txt -c "$CONS"
+pip check
+python3 /check/walk_imports.py /check/domains.txt > /tmp/after.txt || true
+cat /tmp/after.txt
+grep '^FAILED' /tmp/before.txt > /tmp/before_failed.txt || true
+grep '^FAILED' /tmp/after.txt > /tmp/after_failed.txt || true
+if grep -vxF -f /tmp/before_failed.txt /tmp/after_failed.txt; then
+  echo "NEW import failures after the install (listed above)"; exit 1
+fi
+echo "ok"
+INNER
+
+docker pull --quiet "$IMAGE" > /dev/null
+docker run --rm --entrypoint sh -v "$OUT:/check:ro" "$IMAGE" /check/inside.sh 2>&1 | tee "$OUT/gates.log"
