@@ -1,7 +1,8 @@
 name: LTS watch
 
 # Report only. Looks at the newest official Home Assistant release tag and lists the library bumps
-# for the integrations in watchlist.txt that can be applied on top of BASE_TAG. Changes nothing.
+# for the integrations in watchlist.txt that can be applied on top of BASE_TAG and are not yet on the fork's LTS
+# branch (the curated backports are counted the same way). Changes nothing.
 on:
   schedule:
     - cron: "17 9 * * 1"
@@ -46,11 +47,22 @@ jobs:
           SINCE=$(date -d "$(git -C upstream log -1 --format=%cs "$BASE") -60 days" +%F)
           git -C upstream fetch --quiet --filter=blob:none --shallow-since="$SINCE" origin \
             "refs/tags/$BASE:refs/tags/$BASE" "refs/tags/$TARGET:refs/tags/$TARGET"
+          # What the fork's LTS branch already carries is not "to apply" any more (the fork is public)
+          FORK_BRANCH="lts/$(echo "$BASE" | cut -d. -f1,2)"
+          git -C upstream remote add fork https://github.com/wmandra/core.git
+          if git -C upstream fetch --quiet --filter=blob:none --shallow-since="$SINCE" fork \
+              "$FORK_BRANCH:refs/remotes/fork/lts"; then
+            echo "APPLIED_REF=refs/remotes/fork/lts" >> "$GITHUB_ENV"
+          else
+            echo "Could not fetch $FORK_BRANCH from the fork; the report counts from the base tag"
+          fi
           echo "BASE=$BASE" >> "$GITHUB_ENV"
           echo "TARGET=$TARGET" >> "$GITHUB_ENV"
 
       - name: Find the bumps
-        run: python scripts/lts_bumps.py --repo upstream --base "$BASE" --target "$TARGET" --out report
+        run: |
+          python scripts/lts_bumps.py --repo upstream --base "$BASE" --target "$TARGET" --out report \
+            ${APPLIED_REF:+--applied-ref "$APPLIED_REF"}
 
       - name: Show the report
         run: cat report/report.md >> "$GITHUB_STEP_SUMMARY"
