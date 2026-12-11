@@ -41,4 +41,5 @@ print("".join(p + "\n" for p in sorted(pins)), end="")
 ' > "$BUILD/libs.txt"
 echo "libs:"; cat "$BUILD/libs.txt"
 echo "$FORK_SHA" > "$BUILD/FORK_SHA"
+git log -1 --format="%h %cs %s" HEAD > "$BUILD/FORK_TIP"
 cp "$ROOT/scripts/sync_metadata.py" "$BUILD/sync_metadata.py"

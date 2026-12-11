@@ -51,7 +51,9 @@ jobs:
           {
             echo "## Image $IMAGE:$TAG"
             echo
-            echo "Fork commit: \`$(cat build/FORK_SHA)\`"
+            echo "Built from the tip of the fork's LTS branch: \`$(cat build/FORK_TIP)\` (\`$(cat build/FORK_SHA)\`)."
+            echo
+            echo "This workflow only builds what is already on that branch. New upstream bumps get there through Apply bumps (real run), so run that first."
             echo
             echo "Library pins installed:"
             echo '```'; cat build/libs.txt; echo '```'
