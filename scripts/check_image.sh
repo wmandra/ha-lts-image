@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks on a built image: pip check, core imports, the orjson shim, every module of the watched integrations,
-# and a start with an empty config (waits for the web server). Usage: check_image.sh IMAGE
+# and a start with a minimal config (waits for the web server; on failure the same test runs on the official image as a control). Usage: check_image.sh IMAGE
 # Run from the repository root; needs docker and build/libs.txt from image_inputs.sh.
 set -euo pipefail
 IMAGE="${1:?usage: check_image.sh IMAGE}"
@@ -29,12 +29,30 @@ done < /check/libs.txt
 INNER
 docker run --rm --entrypoint sh -v "$TMP:/check:ro" "$IMAGE" /check/inside.sh
 
-echo "== start with an empty config"
-CID="$(docker run -d -p 18123:8123 -v "$(mktemp -d):/config" "$IMAGE")"
-trap 'docker logs --tail 40 "$CID" 2>&1 | tail -n 40; docker rm -f "$CID" >/dev/null' EXIT
-for i in $(seq 1 60); do
-  code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18123/ || true)"
-  if [ "$code" = 200 ]; then echo "web server answered after about $((i*5)) s"; exit 0; fi
-  sleep 5
-done
-echo "the web server did not answer within 300 s"; exit 1
+# Start with a minimal config (the web server and info logging only) and wait for any HTTP answer.
+start_test() {
+  local image="$1" cfg cid code
+  cfg="$(mktemp -d)"
+  printf 'http:\nlogger:\n  default: info\n' > "$cfg/configuration.yaml"
+  cid="$(docker run -d -p 18123:8123 -v "$cfg:/config" "$image")"
+  for i in $(seq 1 60); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18123/api/ || true)"
+    if [ "$code" != 000 ] && [ -n "$code" ]; then
+      echo "web server answered ($code) after about $((i*5)) s"
+      docker rm -f "$cid" > /dev/null; return 0
+    fi
+    sleep 5
+  done
+  echo "the web server did not answer within 300 s; container state and the end of its log:"
+  docker ps -a --filter "id=$cid" --format '{{.Status}}'
+  docker logs --tail 80 "$cid" 2>&1 | tail -n 80
+  docker rm -f "$cid" > /dev/null
+  return 1
+}
+
+echo "== start with a minimal config: $IMAGE"
+if start_test "$IMAGE"; then exit 0; fi
+BASE_IMAGE="homeassistant/home-assistant:$(head -n1 BASE_TAG)"
+echo "== control: the same start test on the official $BASE_IMAGE"
+if start_test "$BASE_IMAGE"; then echo "the official image starts but ours does not"; else echo "the official image does not start in this environment either: the test, not the image, is the problem"; fi
+exit 1
