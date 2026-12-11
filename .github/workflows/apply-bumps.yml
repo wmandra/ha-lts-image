@@ -1,0 +1,52 @@
+name: Apply bumps
+
+# Applies the library bumps for the integrations in watchlist.txt to a branch of the fork and opens a pull request
+# on the fork's LTS branch for review. The default is a dry run: it does everything on the runner but pushes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Target tag, or latest for the newest stable release"
+        required: false
+        default: latest
+      dry_run:
+        description: "Dry run: apply on the runner only, push nothing and open no pull request"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apply-bumps
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Apply the bumps
+        env:
+          FORK_URL: https://x-access-token:${{ secrets.FORK_TOKEN }}@github.com/wmandra/core.git
+          GH_TOKEN: ${{ secrets.FORK_TOKEN }}
+          TARGET: ${{ inputs.target }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: scripts/apply_bumps.sh
+
+      - name: Show the report
+        if: always()
+        run: |
+          if [ -f report/report.md ]; then cat report/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: apply-report
+          path: report/
+          if-no-files-found: ignore

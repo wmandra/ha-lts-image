@@ -14,6 +14,8 @@ bumps for the integrations we run, taken from later official releases.
 | `BASE_TAG` | The official release the image is based on (first line), for example `2026.10.4`. |
 | `scripts/lts_bumps.py` | Finds the bump-only changes between the base and a later tag and, with `--apply`, cherry-picks them. |
 | `.github/workflows/lts-watch.yml` | Weekly report against the newest stable tag. Also runs the tests. Changes nothing. |
+| `.github/workflows/apply-bumps.yml` | Manual. Applies the bumps to a branch of the fork and opens a pull request on its LTS branch. Dry run by default. Needs the `FORK_TOKEN` secret. |
+| `scripts/apply_bumps.sh` | What that workflow runs. Can be run locally with `FORK_URL` set. |
 | `tests/` | Tests on a small synthetic repository. |
 
 ## How a change is sorted
@@ -43,7 +45,6 @@ cut from the base tag. A conflict aborts that pick and blocks later bumps of the
 
 ## What is not here yet
 
-- Applying in CI. That needs a token that can push to the fork (a decision for the owner).
 - A dependency check: that the bumped libraries still install together under the base's constraints.
 - A test that the watched integrations still load.
 - A second watch list for core packages (security fixes such as orjson).
@@ -56,4 +57,3 @@ The tooling in this repository (scripts, workflows, notes) is licensed under the
 
 Home Assistant itself is also Apache 2.0, and the packages in any image built from it keep their own licenses.
 This license covers only what is in this repository.
-

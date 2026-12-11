@@ -51,8 +51,8 @@ def pr_numbers_in(repo: Path, rev: str) -> set[str]:
     return {m.group(1) for s in subjects if (m := PR_NUMBER.search(s))}
 
 
-def commits_between(repo: Path, base: str, target: str) -> list[dict]:
-    """One entry per PR between base and target, oldest first, PRs already in base left out."""
+def commits_between(repo: Path, base: str, target: str, applied_ref: str | None = None) -> list[dict]:
+    """One entry per PR between base and target, oldest first, PRs already in applied_ref (default: base) left out."""
     out = git(repo, "log", "--reverse", "--no-merges", "--name-only", "--format=@@%H\t%s", f"{base}..{target}").stdout
     commits, current = [], None
     for line in out.splitlines():
@@ -62,7 +62,7 @@ def commits_between(repo: Path, base: str, target: str) -> list[dict]:
             commits.append(current)
         elif line.strip() and current is not None:
             current["files"].append(line.strip())
-    in_base = pr_numbers_in(repo, base)
+    in_base = pr_numbers_in(repo, applied_ref or base)
     seen: OrderedDict[str, dict] = OrderedDict()
     for c in commits:
         m = PR_NUMBER.search(c["subject"])
@@ -107,9 +107,9 @@ def classify(commit: dict, watch: set[str]) -> dict | None:
             "manifests": manifests}
 
 
-def plan(repo: Path, base: str, target: str, watch: list[str]) -> list[dict]:
+def plan(repo: Path, base: str, target: str, watch: list[str], applied_ref: str | None = None) -> list[dict]:
     entries, blocked = [], {}
-    for c in commits_between(repo, base, target):
+    for c in commits_between(repo, base, target, applied_ref):
         info = classify(c, set(watch))
         if info is None:
             continue
@@ -204,12 +204,13 @@ def main() -> None:
     p.add_argument("--watchlist", type=Path, default=Path("watchlist.txt"))
     p.add_argument("--base-tag-file", type=Path, default=Path("BASE_TAG"))
     p.add_argument("--out", type=Path, help="directory for report.json and report.md")
+    p.add_argument("--applied-ref", help="skip PRs already present in this ref (default: the base tag); use HEAD on the LTS branch")
     p.add_argument("--apply", action="store_true", help="cherry-pick the 'apply' PRs onto the current branch")
     a = p.parse_args()
     base = a.base or a.base_tag_file.read_text().split()[0]
     target = latest_stable_tag(a.repo) if a.target == "latest" else a.target
     watch = read_watchlist(a.watchlist)
-    entries = plan(a.repo, base, target, watch)
+    entries = plan(a.repo, base, target, watch, a.applied_ref)
     if a.apply:
         apply(a.repo, base, entries)
     report = markdown(base, target, watch, entries)

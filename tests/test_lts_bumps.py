@@ -106,3 +106,15 @@ def test_watchlist_ignores_comments_and_blank_lines(tmp_path):
     path = tmp_path / "w.txt"
     path.write_text("# c\nunifi  # trailing\n\nhue\n")
     assert lts_bumps.read_watchlist(path) == ["unifi", "hue"]
+
+
+def test_prs_already_on_the_lts_branch_are_skipped_with_applied_ref(tmp_path):
+    repo = make_repo(tmp_path)
+    for n in (2, 3):
+        commit(repo, f"Bump lib-unifi to {n} (#{60 + n})", {"homeassistant/components/unifi/manifest.json": manifest("unifi", str(n))})
+    run(repo, "tag", "2026.11.0")
+    run(repo, "checkout", "-b", "lts", "2026.10.4")
+    run(repo, "cherry-pick", "-x", "2026.11.0~1")  # the first bump is already on the LTS branch
+    run(repo, "checkout", "dev")
+    entries = lts_bumps.plan(repo, "2026.10.4", "2026.11.0", ["unifi"], applied_ref="lts")
+    assert [e["pr"] for e in entries] == ["63"]
