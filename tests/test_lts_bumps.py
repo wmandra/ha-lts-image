@@ -1,10 +1,16 @@
 """Tests for scripts/lts_bumps.py on a small synthetic upstream repository."""
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import lts_bumps  # noqa: E402
+
+# The code under test commits with plain `git commit`; CI runners have no git identity.
+for _k in ("AUTHOR", "COMMITTER"):
+    os.environ.setdefault(f"GIT_{_k}_NAME", "t")
+    os.environ.setdefault(f"GIT_{_k}_EMAIL", "t@t")
 
 
 def run(repo: Path, *args: str) -> None:
