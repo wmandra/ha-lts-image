@@ -4,6 +4,9 @@ ARG BASE_TAG=2026.10.4
 FROM homeassistant/home-assistant:${BASE_TAG}
 
 ARG BASE_TAG
+# The upstream release level the bumps reach, as digits (2026.12.2 -> 20261202). Becomes the fourth part of the
+# version Home Assistant reports (2026.10.4.20261202). Digits only: the alerts component needs a CalVer string.
+ARG LTS_LEVEL=""
 LABEL org.opencontainers.image.description="Unofficial LTS-style image: official ${BASE_TAG} plus tracked library bumps and curated backports" \
       org.opencontainers.image.source="https://github.com/wmandra/ha-lts-image" \
       org.opencontainers.image.base.name="docker.io/homeassistant/home-assistant:${BASE_TAG}"
@@ -22,3 +25,11 @@ RUN set -eu; \
     python3 /tmp/sync_metadata.py /tmp/libs.txt; \
     pip check; \
     rm -rf /tmp/overlay /tmp/libs.txt /tmp/sync_metadata.py
+
+RUN set -eu; \
+    if [ -n "$LTS_LEVEL" ]; then \
+      F="$(python3 -c 'import homeassistant.const as c; print(c.__file__)')"; \
+      grep -q '^PATCH_VERSION: Final = "[0-9]*"$' "$F"; \
+      sed -i "s/^PATCH_VERSION: Final = \"\([0-9]*\)\"$/PATCH_VERSION: Final = \"\1.${LTS_LEVEL}\"/" "$F"; \
+      python3 -c 'from homeassistant.const import __version__ as v; print("version:", v)'; \
+    fi

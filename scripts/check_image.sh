@@ -17,6 +17,15 @@ python3 -c "import homeassistant.util.json, homeassistant.helpers.json, homeassi
 if grep -q '^meteorjson-orjson==' /check/libs.txt; then
   python3 -c "import orjson; assert 'meteorjson' in orjson.__file__, orjson.__file__; print('orjson ->', orjson.__file__)"
 fi
+echo "== version"
+python3 - <<PY
+from awesomeversion import AwesomeVersion, AwesomeVersionStrategy
+from homeassistant.const import __version__ as v
+print("version:", v)
+AwesomeVersion(v, ensure_strategy=AwesomeVersionStrategy.CALVER)  # what homeassistant_alerts does
+if "$EXPECT_VERSION" and v != "$EXPECT_VERSION":
+    raise SystemExit(f"expected version $EXPECT_VERSION, got {v}")
+PY
 echo "== watched integrations import"
 python3 /check/walk_imports.py /check/domains.txt
 echo "== installed library versions"
@@ -27,7 +36,7 @@ while IFS= read -r pin; do
   [ "$have" = "$want" ] || { echo "VERSION MISMATCH for $name"; exit 1; }
 done < /check/libs.txt
 INNER
-docker run --rm --entrypoint sh -v "$TMP:/check:ro" "$IMAGE" /check/inside.sh
+docker run --rm -e EXPECT_VERSION="${EXPECT_VERSION:-}" --entrypoint sh -v "$TMP:/check:ro" "$IMAGE" /check/inside.sh
 
 # Start with a minimal config (the web server and info logging only) and wait for any HTTP answer.
 start_test() {
