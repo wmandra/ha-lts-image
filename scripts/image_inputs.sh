@@ -10,6 +10,7 @@ FORK_URL="${FORK_URL:-https://github.com/wmandra/core.git}"
 UPSTREAM_URL="${UPSTREAM_URL:-https://github.com/home-assistant/core}"
 BASE="${BASE:-$(head -n1 BASE_TAG)}"
 FORK_BRANCH="${FORK_BRANCH:-lts/$(echo "$BASE" | cut -d. -f1,2)}"
+ROOT="$PWD"
 BUILD="${BUILD:-$PWD/build}"
 WORK="$(mktemp -d)"
 
@@ -40,3 +41,4 @@ print("".join(p + "\n" for p in sorted(pins)), end="")
 ' > "$BUILD/libs.txt"
 echo "libs:"; cat "$BUILD/libs.txt"
 echo "$FORK_SHA" > "$BUILD/FORK_SHA"
+cp "$ROOT/scripts/sync_metadata.py" "$BUILD/sync_metadata.py"

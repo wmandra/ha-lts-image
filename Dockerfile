@@ -12,11 +12,13 @@ LABEL org.opencontainers.image.description="Unofficial LTS-style image: official
 # build/libs.txt: the library pins the fork's requirements files changed
 COPY build/overlay /tmp/overlay
 COPY build/libs.txt /tmp/libs.txt
+COPY build/sync_metadata.py /tmp/sync_metadata.py
 RUN set -eu; \
     SP="$(python3 -c 'import homeassistant, os; print(os.path.dirname(os.path.dirname(homeassistant.__file__)))')"; \
     cp -a /tmp/overlay/. "$SP/"; \
     if [ -s /tmp/libs.txt ]; then \
       pip install --no-cache-dir --root-user-action=ignore -r /tmp/libs.txt -c "$SP/homeassistant/package_constraints.txt"; \
     fi; \
+    python3 /tmp/sync_metadata.py /tmp/libs.txt; \
     pip check; \
-    rm -rf /tmp/overlay /tmp/libs.txt
+    rm -rf /tmp/overlay /tmp/libs.txt /tmp/sync_metadata.py

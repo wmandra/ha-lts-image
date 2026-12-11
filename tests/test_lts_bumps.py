@@ -175,3 +175,16 @@ def test_an_adapted_patch_replaces_the_cherry_pick_and_keeps_the_pr_subject(tmp_
     assert subprocess.run(["git", "-C", str(repo), "log", "-1", "--format=%s"], capture_output=True,
                           text=True).stdout.strip() == "Use shim (#50)"
     assert lts_bumps.plan_backports(repo, "2026.10.4", "2026.11.0", ["50"], "HEAD", patches) == []
+
+
+def test_sync_metadata_rewrites_only_exact_pins_that_changed():
+    import sync_metadata
+    text = ("Name: homeassistant\nRequires-Dist: orjson==3.11.9\nRequires-Dist: aiohttp==3.14.5\n"
+            "Requires-Dist: Pillow[x]==12.3.0 ; python_version >= '3.12'\nRequires-Dist: packaging>=23.1\n")
+    pins = sync_metadata.read_pins("# c\norjson==3.13.0\naiohttp==3.14.5\npillow==13.0.0\npackaging==99\n")
+    new, changes = sync_metadata.rewrite(text, pins)
+    assert "Requires-Dist: orjson==3.13.0\n" in new
+    assert "Requires-Dist: aiohttp==3.14.5\n" in new
+    assert "Requires-Dist: Pillow[x]==13.0.0 ; python_version >= '3.12'\n" in new
+    assert "Requires-Dist: packaging>=23.1\n" in new
+    assert changes == ["orjson: 3.11.9 -> 3.13.0", "Pillow: 12.3.0 -> 13.0.0"]

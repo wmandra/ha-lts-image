@@ -18,7 +18,7 @@ if [ ! -s "$OUT/libs.txt" ]; then
   exit 0
 fi
 
-cp "$ROOT/scripts/walk_imports.py" "$OUT/walk_imports.py"
+cp "$ROOT/scripts/walk_imports.py" "$ROOT/scripts/sync_metadata.py" "$OUT/"
 cat > "$OUT/inside.sh" <<'INNER'
 set -eu
 CONS=$(python3 -c "import homeassistant, os; print(os.path.join(os.path.dirname(homeassistant.__file__), 'package_constraints.txt'))")
@@ -45,6 +45,7 @@ python3 /check/walk_imports.py /check/domains.txt > /tmp/before.txt || true
 cat /tmp/before.txt
 echo "== gate 2: install, pip check, import again"
 pip install --quiet --root-user-action=ignore -r /check/libs.txt -c "$CONS"
+python3 /check/sync_metadata.py /check/libs.txt
 pip check
 python3 /check/walk_imports.py /check/domains.txt > /tmp/after.txt || true
 cat /tmp/after.txt
