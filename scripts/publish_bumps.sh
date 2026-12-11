@@ -13,8 +13,11 @@ DRY_RUN="${DRY_RUN:-true}"
 # shellcheck disable=SC1091
 . "$OUT/run.env"
 
-if [ "$APPLIED" = 0 ]; then echo "Nothing new to apply."; exit 0; fi
-if [ "$DRY_RUN" != false ]; then echo "Dry run: nothing pushed (gates: $GATES)."; exit 0; fi
+# Tell the workflow what happened (state: nothing, dryrun, merged or open) and which release the bumps come from
+emit() { if [ -n "${GITHUB_OUTPUT:-}" ]; then printf 'state=%s\ntarget=%s\n' "$1" "$TARGET" >> "$GITHUB_OUTPUT"; fi; echo "state=$1"; }
+
+if [ "$APPLIED" = 0 ]; then echo "Nothing new to apply."; emit nothing; exit 0; fi
+if [ "$DRY_RUN" != false ]; then echo "Dry run: nothing pushed (gates: $GATES)."; emit dryrun; exit 0; fi
 
 FORK_REPO=$(echo "$FORK_URL" | sed -E 's|.*github.com[/:]||; s|\.git$||')
 {
@@ -38,10 +41,11 @@ fi
 if [ "$AUTO_MERGE" = true ] && [ "$GATES" = success ]; then
   # Rebase-merge keeps one commit per upstream PR with its "(#number)" subject, which the next run relies on.
   for attempt in 1 2 3 4 5; do
-    if gh pr merge "$BRANCH" --repo "$FORK_REPO" --rebase --delete-branch; then echo "Merged."; exit 0; fi
+    if gh pr merge "$BRANCH" --repo "$FORK_REPO" --rebase --delete-branch; then echo "Merged."; emit merged; exit 0; fi
     echo "Merge not possible yet (attempt $attempt), waiting"; sleep 10
   done
   echo "Could not merge; the pull request stays open for review."
 else
   echo "Not merging (auto_merge=$AUTO_MERGE, gates=$GATES): the pull request stays open for review."
 fi
+emit open

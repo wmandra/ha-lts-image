@@ -3,6 +3,14 @@ name: Build image
 # Builds the image from the official base release plus the fork's LTS branch, runs the image checks and, only when
 # push is on, pushes it to Docker Hub. The default is build and check only. linux/amd64 (the runner's platform).
 on:
+  workflow_call:
+    inputs:
+      label:
+        type: string
+        required: true
+      push:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       label:

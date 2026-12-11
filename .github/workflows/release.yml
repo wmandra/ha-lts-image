@@ -1,0 +1,64 @@
+name: Release
+
+# The whole chain in one button: apply the bumps and backports to the fork's LTS branch (gates, pull request, merge
+# when the gates pass), then build the image from the branch, check it and push it to Docker Hub.
+# Stops with a red result when the gates fail or the pull request has to stay open for review.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Target tag, or latest for the newest stable release"
+        required: false
+        default: latest
+      push:
+        description: "Push the image to Docker Hub"
+        type: boolean
+        default: true
+      dry_run:
+        description: "Dry run: apply and run the gates on the runner only; no merge, no build"
+        type: boolean
+        default: false
+      build_if_nothing_new:
+        description: "Build the image even when there was nothing new to apply"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    uses: ./.github/workflows/apply-bumps.yml
+    with:
+      target: ${{ inputs.target }}
+      dry_run: ${{ inputs.dry_run }}
+      auto_merge: true
+    secrets: inherit
+
+  build:
+    needs: apply
+    if: ${{ !inputs.dry_run && (needs.apply.outputs.state == 'merged' || (needs.apply.outputs.state == 'nothing' && inputs.build_if_nothing_new)) }}
+    uses: ./.github/workflows/build-image.yml
+    with:
+      label: ${{ needs.apply.outputs.target }}
+      push: ${{ inputs.push }}
+    secrets: inherit
+
+  verdict:
+    needs: apply
+    if: ${{ always() && needs.apply.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Result
+        env:
+          STATE: ${{ needs.apply.outputs.state }}
+        run: |
+          case "$STATE" in
+            merged)  echo "Bumps merged into the fork; the image is built by the next job." >> "$GITHUB_STEP_SUMMARY" ;;
+            nothing) echo "Nothing new to apply." >> "$GITHUB_STEP_SUMMARY"
+                     echo "Nothing new to apply (tick build_if_nothing_new to build anyway)." ;;
+            dryrun)  echo "Dry run: nothing merged, nothing built." >> "$GITHUB_STEP_SUMMARY" ;;
+            open)    echo "A pull request is left open on the fork (gates failed or the merge did not go through). No image was built." >> "$GITHUB_STEP_SUMMARY"
+                     echo "::error::The pull request on the fork stays open for review; no image was built."
+                     exit 1 ;;
+          esac

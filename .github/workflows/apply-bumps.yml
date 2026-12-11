@@ -4,6 +4,24 @@ name: Apply bumps
 # official image of the base release, opens a pull request on the fork's LTS branch and, only when auto_merge is on and
 # the gates passed, merges it. The default is a dry run: it does everything on the runner but pushes nothing.
 on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        default: latest
+      dry_run:
+        type: boolean
+        default: true
+      auto_merge:
+        type: boolean
+        default: false
+    outputs:
+      state:
+        description: "nothing, dryrun, merged or open (a pull request left for review)"
+        value: ${{ jobs.apply.outputs.state }}
+      target:
+        description: "The upstream release the bumps come from"
+        value: ${{ jobs.apply.outputs.target }}
   workflow_dispatch:
     inputs:
       target:
@@ -29,6 +47,9 @@ concurrency:
 jobs:
   apply:
     runs-on: ubuntu-latest
+    outputs:
+      state: ${{ steps.publish.outputs.state }}
+      target: ${{ steps.publish.outputs.target }}
     steps:
       - uses: actions/checkout@v6
 
@@ -48,6 +69,7 @@ jobs:
         run: scripts/check_bumps.sh
 
       - name: Publish (push, pull request, optional merge)
+        id: publish
         env:
           FORK_URL: https://x-access-token:${{ secrets.FORK_TOKEN }}@github.com/wmandra/core.git
           GH_TOKEN: ${{ secrets.FORK_TOKEN }}
