@@ -1,0 +1,39 @@
+diff --git a/homeassistant/package_constraints.txt b/homeassistant/package_constraints.txt
+index ccdf72ea3..bf57b0616 100644
+--- a/homeassistant/package_constraints.txt
++++ b/homeassistant/package_constraints.txt
+@@ -50,7 +50,7 @@ meteorjson-orjson==0.1.0
+ meteorjson==3.13.0
+ mutagen==1.48.1
+ openai==3.10.0
+-orjson==3.11.9
++orjson==3.13.0
+ packaging>=23.1
+ paho-mqtt==2.1.0
+ Pillow==12.3.0
+diff --git a/pyproject.toml b/pyproject.toml
+index 5355cb423..67706ad6a 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -64,7 +64,7 @@ dependencies = [
+   # Do not bump orjson until the very aggressive buffer resizing introduced in
+   # 3.12.0, which causes memory use to balloon, has been adjusted or a workaround
+   # is available.
+-  "orjson==3.11.9",
++  "orjson==3.13.0",
+   # orjson has unpatched vulnerabilities and no fixed release. meteorjson is a
+   # patched fork; meteorjson-orjson redirects every `import orjson` to it,
+   # including the imports in our dependencies. The fork is only maintained
+diff --git a/requirements.txt b/requirements.txt
+index eed1d67d4..196a1118a 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -37,7 +37,7 @@ lru-dict==1.4.1
+ meteorjson-orjson==0.1.0
+ meteorjson==3.13.0
+ mutagen==1.48.1
+-orjson==3.11.9
++orjson==3.13.0
+ packaging>=23.1
+ Pillow==12.3.0
+ probatio==0.13.0

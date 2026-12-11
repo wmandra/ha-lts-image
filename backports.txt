@@ -1,3 +1,4 @@
 # Upstream PR numbers taken whatever they touch (security fixes and similar), one per line, oldest first.
 # Applied after the library bumps. Dropped automatically once the base already contains them.
 197772  # Use meteorjson as a drop-in replacement for orjson (orjson has unpatched vulnerabilities)
+186677  # Bump orjson to 3.13.0 (needed by uiprotect 23.2+; the shim replaces the orjson module at runtime anyway). Adapted patch; comes after 197772.
