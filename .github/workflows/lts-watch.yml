@@ -1,0 +1,70 @@
+name: LTS watch
+
+# Report only. Looks at the newest official Home Assistant release tag and lists the library bumps
+# for the integrations in watchlist.txt that can be applied on top of BASE_TAG. Changes nothing.
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+    inputs:
+      base_tag:
+        description: "Base tag (default: the first line of BASE_TAG)"
+        required: false
+      target:
+        description: "Target tag, or latest for the newest stable release"
+        required: false
+        default: latest
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Fetch upstream history (commits and trees only, no file contents)
+        env:
+          BASE_INPUT: ${{ inputs.base_tag }}
+          TARGET_INPUT: ${{ inputs.target }}
+        run: |
+          BASE="${BASE_INPUT:-$(head -n1 BASE_TAG)}"
+          git clone --quiet --filter=blob:none --no-checkout --depth=1 --branch "$BASE" \
+            https://github.com/home-assistant/core upstream
+          if [ -z "$TARGET_INPUT" ] || [ "$TARGET_INPUT" = latest ]; then
+            TARGET=$(git -C upstream ls-remote --tags --refs origin '20*' | sed 's|.*refs/tags/||' \
+              | grep -E '^[0-9]{4}\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          else
+            TARGET="$TARGET_INPUT"
+          fi
+          # 60 days before the base tag covers the point where its release branch left dev
+          SINCE=$(date -d "$(git -C upstream log -1 --format=%cs "$BASE") -60 days" +%F)
+          git -C upstream fetch --quiet --filter=blob:none --shallow-since="$SINCE" origin \
+            "refs/tags/$BASE:refs/tags/$BASE" "refs/tags/$TARGET:refs/tags/$TARGET"
+          echo "BASE=$BASE" >> "$GITHUB_ENV"
+          echo "TARGET=$TARGET" >> "$GITHUB_ENV"
+
+      - name: Find the bumps
+        run: python scripts/lts_bumps.py --repo upstream --base "$BASE" --target "$TARGET" --out report
+
+      - name: Show the report
+        run: cat report/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lts-report
+          path: report/
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pytest && python -m pytest -q tests

@@ -1,0 +1,50 @@
+# ha-lts-image
+
+Unofficial personal LTS-style Home Assistant image: a pinned official release plus tracked library bumps.
+Not affiliated with or endorsed by the Open Home Foundation. Provided as is, with no support.
+
+Scaffolding for a stable Home Assistant image: one official release (the base) plus the library
+bumps for the integrations we run, taken from later official releases.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `watchlist.txt` | Integration domains to watch, one per line. Starts with `unifi`. |
+| `BASE_TAG` | The official release the image is based on (first line), for example `2026.10.4`. |
+| `scripts/lts_bumps.py` | Finds the bump-only changes between the base and a later tag and, with `--apply`, cherry-picks them. |
+| `.github/workflows/lts-watch.yml` | Weekly report against the newest stable tag. Also runs the tests. Changes nothing. |
+| `tests/` | Tests on a small synthetic repository. |
+
+## How a change is sorted
+
+Every upstream PR between the base and the target tag that changes a watched integration's
+`manifest.json` is sorted into one of:
+
+- **apply**: the PR changes only the manifest, `requirements_all.txt`, `requirements_test_all.txt` and
+  tests of watched integrations.
+- **manual**: the PR also changes other files (integration code, other integrations' manifests, shared files).
+- **blocked**: an earlier PR for the same library needed manual work, so later bumps wait. They may rely on that
+  code change. Take a library's bumps in order and stop at the first one that needs code.
+- **ignored** (JSON only): a manifest change that is not a library version change.
+
+PRs already in the base are left out. Only stable release tags count as targets, never betas.
+
+## Run it locally
+
+```
+git clone --filter=blob:none --no-checkout --depth=1 --branch 2026.10.4 https://github.com/home-assistant/core upstream
+git -C upstream fetch --filter=blob:none --shallow-since=2026-08-01 origin refs/tags/2026.12.2:refs/tags/2026.12.2
+python scripts/lts_bumps.py --repo upstream --base 2026.10.4 --target 2026.12.2 --out report
+```
+
+`--apply` cherry-picks the "apply" PRs, oldest first, onto the current branch of `--repo`. The branch must be
+cut from the base tag. A conflict aborts that pick and blocks later bumps of the same library.
+
+## What is not here yet
+
+- Applying in CI. That needs a token that can push to the fork (a decision for the owner).
+- A dependency check: that the bumped libraries still install together under the base's constraints.
+- A test that the watched integrations still load.
+- A second watch list for core packages (security fixes such as orjson).
+- Building the image.
