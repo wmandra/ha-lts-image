@@ -24,7 +24,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write # the called Build image workflow creates a release when it pushes
 
 jobs:
   apply:

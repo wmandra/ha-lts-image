@@ -62,3 +62,10 @@ The tooling in this repository (scripts, workflows, notes) is licensed under the
 
 Home Assistant itself is also Apache 2.0, and the packages in any image built from it keep their own licenses.
 This license covers only what is in this repository.
+
+## Patch notes
+
+When Build image runs with `push` on, it also creates a GitHub Release named after the pushed tag (`<tag>-r<run>`) whose
+notes list the base version, the digest, the commits the fork carries on top of the base (with links to the upstream
+pull requests) and the installed library pins (`scripts/release_notes.sh`). The "LTS patch notes" entry on Home
+Assistant's About page links to the Releases page. Needs the workflow permission `contents: write`.

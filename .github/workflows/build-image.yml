@@ -22,7 +22,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write # create the release (and its tag) for a pushed image
 
 concurrency:
   group: build-image
@@ -83,3 +83,14 @@ jobs:
           docker push "$IMAGE:$TAG"
           docker push "$IMAGE:$TAG-r$RUN_NUMBER"
           docker push "$IMAGE:$BASE-LTS-latest"
+
+      - name: Publish the patch notes as a GitHub Release
+        if: ${{ inputs.push }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          DIGEST="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$TAG-r$RUN_NUMBER" 2>/dev/null | sed 's/.*@//' || true)"
+          scripts/release_notes.sh "$BASE" "${{ inputs.label }}" "$TAG" "$DIGEST" > notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          gh release create "$TAG-r$RUN_NUMBER" --target "$GITHUB_SHA" --title "$TAG (build r$RUN_NUMBER)" --notes-file notes.md

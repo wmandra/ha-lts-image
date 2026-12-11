@@ -20,6 +20,9 @@ git remote add upstream "$UPSTREAM_URL"
 git fetch --quiet --filter=blob:none --depth=1 upstream "refs/tags/$BASE:refs/tags/$BASE"
 FORK_SHA="$(git rev-parse HEAD)"
 echo "fork $FORK_BRANCH at $FORK_SHA, base $BASE"
+# Enough history (commits only, no file contents) to list what the fork has on top of the base, for the patch notes.
+git fetch --quiet --filter=blob:none --depth=300 origin "$FORK_BRANCH"
+git fetch --quiet --filter=blob:none --depth=300 upstream "refs/tags/$BASE:refs/tags/$BASE"
 
 rm -rf "$BUILD"; mkdir -p "$BUILD/overlay"
 git diff --name-only --diff-filter=D "$BASE" HEAD -- homeassistant/ | sed 's/^/WARNING deleted in the fork, not removed in the image: /' >&2
@@ -42,5 +45,6 @@ print("".join(p + "\n" for p in sorted(pins)), end="")
 echo "libs:"; cat "$BUILD/libs.txt"
 echo "$FORK_SHA" > "$BUILD/FORK_SHA"
 git log -1 --format="%h %cs %s" HEAD > "$BUILD/FORK_TIP"
+git log --no-merges --reverse --format="%h%x09%s" "$BASE..HEAD" > "$BUILD/CHANGES.tsv"
 cp "$ROOT/scripts/sync_metadata.py" "$BUILD/sync_metadata.py"
 cp "$ROOT/scripts/patch_frontend.py" "$BUILD/patch_frontend.py"
