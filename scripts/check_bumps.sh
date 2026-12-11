@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The gates for the bumps that apply_bumps.sh has just applied, run inside the official image of the base release:
-#   1. the bumped libraries install together under that release's package constraints (pip dry run)
+#   1. the bumped libraries install together under the LTS branch's package constraints (pip dry run)
 #   2. after installing them, pip check is clean and no module of the watched integrations fails to import that
 #      did not already fail before the install
 #   3. core still imports, and when the orjson shim is among the libraries, import orjson resolves to meteorjson
@@ -22,8 +22,11 @@ cp "$ROOT/scripts/walk_imports.py" "$OUT/walk_imports.py"
 cat > "$OUT/inside.sh" <<'INNER'
 set -eu
 CONS=$(python3 -c "import homeassistant, os; print(os.path.join(os.path.dirname(homeassistant.__file__), 'package_constraints.txt'))")
+# The image will carry the fork's constraints (bumps and backports change them), so test against those
+if [ -f /check/package_constraints.txt ]; then CONS=/check/package_constraints.txt; fi
+echo "constraints: $CONS"
 echo "== libraries to install"; cat /check/libs.txt
-echo "== gate 1: the libraries install together under the constraints of the base release (dry run)"
+echo "== gate 1: the libraries install together under the constraints of the LTS branch (the base release's plus our backports; dry run)"
 if ! pip install --dry-run --root-user-action=ignore -r /check/libs.txt -c "$CONS" > /tmp/gate1.txt 2>&1; then
   tail -n 40 /tmp/gate1.txt
   echo "== each library on its own under the same constraints"

@@ -64,6 +64,8 @@ python3 "$ROOT/scripts/lts_bumps.py" --repo . --base "$BASE" --target "$TARGET" 
 APPLIED=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(sum(1 for e in d['entries'] if e.get('applied')=='ok'))" "$OUT/report.json")
 echo "applied=$APPLIED"
 git log --oneline "origin/$FORK_BRANCH..HEAD"
+# The constraints the image will have once the fork's files are overlaid (the gates must use these, not the base image's)
+cp homeassistant/package_constraints.txt "$OUT/package_constraints.txt"
 cat > "$OUT/run.env" <<ENV
 BASE=$BASE
 TARGET=$TARGET
