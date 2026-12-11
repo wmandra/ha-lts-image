@@ -2,3 +2,6 @@ __pycache__/
 .pytest_cache/
 report/
 upstream/
+build/
+fork-work/
+report/

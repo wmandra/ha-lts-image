@@ -18,6 +18,7 @@ bumps for the integrations we run, taken from later official releases.
 | `backports.txt`, `backports/` | Curated upstream PR numbers taken whatever they touch (applied after the bumps). A `backports/<PR>.patch` is a hand-adapted version used when the upstream commit does not apply cleanly to our base; the commit keeps the "(#PR)" subject so it is skipped once the base contains it. |
 | `scripts/apply_bumps.sh` | Step 1 of that workflow: prepares the branch locally, pushes nothing. |
 | `scripts/check_bumps.sh`, `scripts/walk_imports.py` | Step 2, the gates: the libraries install together under the base release's constraints, `pip check` is clean, and no watched integration module newly fails to import. Needs docker. |
+| `Dockerfile`, `scripts/image_inputs.sh`, `scripts/check_image.sh`, `.github/workflows/build-image.yml` | The image: the official base plus the fork's changed `homeassistant/` files and library pins. The workflow builds linux/amd64, runs the image checks (imports, installed versions, orjson shim, start with an empty config) and pushes to Docker Hub only when `push` is on. Tags: `<base>-LTS-<label>` and an immutable `-r<run>` copy. |
 | `scripts/publish_bumps.sh` | Step 3: push, pull request, optional rebase-merge (keeps one commit per upstream PR, which the next run relies on). |
 | `tests/` | Tests on a small synthetic repository. |
 

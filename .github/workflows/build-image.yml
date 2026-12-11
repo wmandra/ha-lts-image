@@ -1,0 +1,69 @@
+name: Build image
+
+# Builds the image from the official base release plus the fork's LTS branch, runs the image checks and, only when
+# push is on, pushes it to Docker Hub. The default is build and check only. linux/amd64 (the runner's platform).
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: "Newest upstream release the bumps come from, for the tag (for example 2026.12.2)"
+        required: true
+      push:
+        description: "Push the image to Docker Hub (needs the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-image
+  cancel-in-progress: false
+
+env:
+  IMAGE: wmandra/ha-lts
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Prepare the build inputs from the fork
+        run: scripts/image_inputs.sh
+
+      - name: Build
+        env:
+          LABEL: ${{ inputs.label }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          BASE="$(head -n1 BASE_TAG)"
+          TAG="$BASE-LTS-$LABEL"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          docker build --platform linux/amd64 --build-arg "BASE_TAG=$BASE" \
+            -t "$IMAGE:$TAG" -t "$IMAGE:$TAG-r$RUN_NUMBER" .
+
+      - name: Check the image
+        run: scripts/check_image.sh "$IMAGE:$TAG"
+
+      - name: Summary
+        run: |
+          {
+            echo "## Image $IMAGE:$TAG"
+            echo
+            echo "Fork commit: \`$(cat build/FORK_SHA)\`"
+            echo
+            echo "Library pins installed:"
+            echo '```'; cat build/libs.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push
+        if: ${{ inputs.push }}
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          docker push "$IMAGE:$TAG"
+          docker push "$IMAGE:$TAG-r$RUN_NUMBER"
