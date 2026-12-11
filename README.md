@@ -48,3 +48,12 @@ cut from the base tag. A conflict aborts that pick and blocks later bumps of the
 - A test that the watched integrations still load.
 - A second watch list for core packages (security fixes such as orjson).
 - Building the image.
+
+## License
+
+The tooling in this repository (scripts, workflows, notes) is licensed under the Apache License 2.0, see
+`LICENSE`. Copyright 2026 wmandra.
+
+Home Assistant itself is also Apache 2.0, and the packages in any image built from it keep their own licenses.
+This license covers only what is in this repository.
+
