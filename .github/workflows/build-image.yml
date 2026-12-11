@@ -49,7 +49,8 @@ jobs:
           TAG="$BASE-LTS-$LABEL"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           docker build --platform linux/amd64 --build-arg "BASE_TAG=$BASE" \
-            -t "$IMAGE:$TAG" -t "$IMAGE:$TAG-r$RUN_NUMBER" .
+            -t "$IMAGE:$TAG" -t "$IMAGE:$TAG-r$RUN_NUMBER" -t "$IMAGE:$BASE-LTS-latest" .
+          echo "BASE=$BASE" >> "$GITHUB_ENV"
 
       - name: Check the image
         run: scripts/check_image.sh "$IMAGE:$TAG"
@@ -77,3 +78,4 @@ jobs:
           printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
           docker push "$IMAGE:$TAG"
           docker push "$IMAGE:$TAG-r$RUN_NUMBER"
+          docker push "$IMAGE:$BASE-LTS-latest"
