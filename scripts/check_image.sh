@@ -26,6 +26,14 @@ AwesomeVersion(v, ensure_strategy=AwesomeVersionStrategy.CALVER)  # what homeass
 if "$EXPECT_VERSION" and v != "$EXPECT_VERSION":
     raise SystemExit(f"expected version $EXPECT_VERSION, got {v}")
 PY
+echo "== frontend patch"
+python3 - <<PY
+import glob, hass_frontend, os
+d = os.path.join(os.path.dirname(hass_frontend.__file__), "frontend_latest")
+hits = [f for f in glob.glob(d + "/*.js") if 'name:"lts_notes"' in open(f, encoding="utf-8").read()]
+print("About page entry in:", [os.path.basename(f) for f in hits])
+assert hits, "LTS patch notes entry missing from the frontend bundle"
+PY
 echo "== watched integrations import"
 python3 /check/walk_imports.py /check/domains.txt
 echo "== installed library versions"

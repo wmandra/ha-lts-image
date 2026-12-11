@@ -188,3 +188,29 @@ def test_sync_metadata_rewrites_only_exact_pins_that_changed():
     assert "Requires-Dist: Pillow[x]==13.0.0 ; python_version >= '3.12'\n" in new
     assert "Requires-Dist: packaging>=23.1\n" in new
     assert changes == ["orjson: 3.11.9 -> 3.13.0", "Pillow: 12.3.0 -> 13.0.0"]
+
+
+SAMPLE_ARRAY = ('_="20260930.5",w=[{name:"change_log",path:"/latest-release-notes/",iconPath:"M20 3H4C2.89 3 2 3.89 2 5V19Z",'
+                'iconColor:"#4A5963"},{name:"thanks_to",path:"/thanks/",iconPath:"M1",iconColor:"#518C9B"}]')
+SAMPLE_RENDER = ('w.map(e=>a.qy` <ha-list-item-button .href=${(0,m.ou)(this.hass,e.path)} target="_blank" '
+                 'rel="noopener noreferrer"> <span slot="headline"> ${this.hass.localize(`ui.panel.config.info.items.${e.name}`)} '
+                 '</span> </ha-list-item-button> `)')
+
+
+def test_patch_frontend_adds_the_entry_and_teaches_the_renderer_url_and_label():
+    import patch_frontend
+    new, done = patch_frontend.patch_text(SAMPLE_ARRAY + SAMPLE_RENDER, "https://example.org/notes", "LTS patch notes")
+    assert all(done.values())
+    assert ('{name:"lts_notes",label:"LTS patch notes",url:"https://example.org/notes",'
+            'iconPath:"M20 3H4C2.89 3 2 3.89 2 5V19Z",iconColor:"#E07B00"}') in new
+    assert new.index('name:"change_log"') < new.index('name:"lts_notes"') < new.index('name:"thanks_to"')
+    assert ".href=${e.url||(0,m.ou)(this.hass,e.path)}" in new
+    assert "${e.label||this.hass.localize(`ui.panel.config.info.items.${e.name}`)}" in new
+    again, done2 = patch_frontend.patch_text(new, "https://example.org/notes", "LTS patch notes")
+    assert again == new and all(done2.values())  # running twice changes nothing
+
+
+def test_patch_frontend_reports_what_it_could_not_find():
+    import patch_frontend
+    _, done = patch_frontend.patch_text(SAMPLE_ARRAY + "no render here", "u", "l")
+    assert done == {"entry": True, "href": False, "label": False}

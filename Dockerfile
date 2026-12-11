@@ -7,6 +7,8 @@ ARG BASE_TAG
 # The upstream release level the bumps reach, as digits (2026.12.2 -> 20261202). Becomes the fourth part of the
 # version Home Assistant reports (2026.10.4.20261202). Digits only: the alerts component needs a CalVer string.
 ARG LTS_LEVEL=""
+# Where the extra "LTS patch notes" entry on the About page points.
+ARG PATCH_NOTES_URL="https://github.com/wmandra/ha-lts-image/releases"
 LABEL org.opencontainers.image.description="Unofficial LTS-style image: official ${BASE_TAG} plus tracked library bumps and curated backports" \
       org.opencontainers.image.source="https://github.com/wmandra/ha-lts-image" \
       org.opencontainers.image.base.name="docker.io/homeassistant/home-assistant:${BASE_TAG}"
@@ -16,6 +18,7 @@ LABEL org.opencontainers.image.description="Unofficial LTS-style image: official
 COPY build/overlay /tmp/overlay
 COPY build/libs.txt /tmp/libs.txt
 COPY build/sync_metadata.py /tmp/sync_metadata.py
+COPY build/patch_frontend.py /tmp/patch_frontend.py
 RUN set -eu; \
     SP="$(python3 -c 'import homeassistant, os; print(os.path.dirname(os.path.dirname(homeassistant.__file__)))')"; \
     cp -a /tmp/overlay/. "$SP/"; \
@@ -33,3 +36,8 @@ RUN set -eu; \
       sed -i "s/^PATCH_VERSION: Final = \"\([0-9]*\)\"$/PATCH_VERSION: Final = \"\1.${LTS_LEVEL}\"/" "$F"; \
       python3 -c 'from homeassistant.const import __version__ as v; print("version:", v)'; \
     fi
+
+# About page: an extra "LTS patch notes (modified image)" entry right below the official Changelog.
+RUN set -eu; \
+    python3 /tmp/patch_frontend.py "$PATCH_NOTES_URL" "LTS patch notes (modified image)"; \
+    rm -f /tmp/patch_frontend.py
