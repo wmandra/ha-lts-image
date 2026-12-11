@@ -1,3 +1,4 @@
 # Integrations whose library bumps are tracked. One domain per line.
 # Start small; add a domain only when you run that integration.
 unifi
+hue
