@@ -19,9 +19,18 @@ bumps for the integrations we run, taken from later official releases.
 | `.github/workflows/release.yml` | The whole chain in one button: Apply bumps (real, auto-merge) then Build image with the label taken from the newest release the bumps came from. Stops red when the gates fail or the pull request stays open. Inputs: `target`, `push` (default on), `dry_run`, `build_if_nothing_new`. The two workflows it calls can still be run on their own. |
 | `scripts/apply_bumps.sh` | Step 1 of that workflow: prepares the branch locally, pushes nothing. |
 | `scripts/check_bumps.sh`, `scripts/walk_imports.py` | Step 2, the gates: the libraries install together under the base release's constraints, `pip check` is clean, and no watched integration module newly fails to import. Needs docker. |
-| `Dockerfile`, `scripts/image_inputs.sh`, `scripts/check_image.sh`, `.github/workflows/build-image.yml` | The image: the official base plus the fork's changed `homeassistant/` files and library pins. The workflow builds linux/amd64, runs the image checks (imports, installed versions, orjson shim, start with an empty config) and pushes to Docker Hub only when `push` is on. Tags: `<base>-LTS-<label>` an immutable `-r<run>` copy, and `<base>-LTS-latest` (moves with every push, never past the base). |
+| `Dockerfile`, `scripts/image_inputs.sh`, `scripts/check_image.sh`, `.github/workflows/build-image.yml` | The image: the official base plus the fork's changed `homeassistant/` files and library pins. The workflow builds linux/amd64, runs the image checks (imports, installed versions, orjson shim, start with an empty config) and pushes to Docker Hub only when `push` is on. `fork_branch` builds and checks another branch of the fork instead of the LTS branch (a test of a feature backport pull request before it is merged); it cannot be combined with `push`. Tags: `<base>-LTS-<label>` an immutable `-r<run>` copy, and `<base>-LTS-latest` (moves with every push, never past the base). |
 | `scripts/publish_bumps.sh` | Step 3: push, pull request, optional rebase-merge (keeps one commit per upstream PR, which the next run relies on). |
 | `tests/` | Tests on a small synthetic repository. |
+
+## Layers
+
+From the safest to the riskiest, each layer sits on the one before:
+
+1. **Base**: the official release image, unchanged.
+2. **Library bumps**: bump-only upstream changes of the watched integrations, so integrations keep working with their third-party services. Applied by Apply bumps, gated.
+3. **Security patches**: just enough to mitigate a vulnerability (`backports.txt`, with an adapted patch in `backports/` where needed).
+4. **Feature backports**: nice to have, the highest risk of breaking the image. A pull request on the fork's LTS branch, reviewed and merged by hand, only for changes already in a tagged upstream release. Every code file is checked against the base before it goes in, because a clean merge does not mean the code has what it needs from the base.
 
 ## How a change is sorted
 
