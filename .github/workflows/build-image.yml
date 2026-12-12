@@ -11,6 +11,9 @@ on:
       push:
         type: boolean
         default: false
+      fork_branch:
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       label:
@@ -20,6 +23,10 @@ on:
         description: "Push the image to Docker Hub (needs the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets)"
         type: boolean
         default: false
+      fork_branch:
+        description: "Test build only: a branch of the fork to build instead of lts/<year>.<month> (for example a feature backport PR before it is merged). Leave empty for the real image. Cannot be combined with push."
+        type: string
+        default: ""
 
 permissions:
   contents: write # create the release (and its tag) for a pushed image
@@ -37,7 +44,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: A test branch is never pushed
+        if: inputs.push && inputs.fork_branch != ''
+        run: |
+          echo "::error::fork_branch is for test builds; turn push off or leave fork_branch empty"
+          exit 1
+
       - name: Prepare the build inputs from the fork
+        env:
+          FORK_BRANCH: ${{ inputs.fork_branch }}
         run: scripts/image_inputs.sh
 
       - name: Build
