@@ -57,10 +57,11 @@ jobs:
             "refs/tags/$BASE:refs/tags/$BASE" "refs/tags/$TARGET:refs/tags/$TARGET"
           # What the fork's LTS branch already carries is not "to apply" any more (the fork is public)
           FORK_BRANCH="lts/$(echo "$BASE" | cut -d. -f1,2)"
-          git -C upstream remote add fork https://github.com/wmandra/core.git
-          if git -C upstream fetch --quiet --filter=blob:none --shallow-since="$SINCE" fork \
-              "$FORK_BRANCH:refs/remotes/fork/lts"; then
-            echo "APPLIED_REF=refs/remotes/fork/lts" >> "$GITHUB_ENV"
+          # fetch by URL into a ref outside refs/remotes: a remote named fork would also try to write
+          # refs/remotes/fork/lts/2026.10, which collides with a local ref called refs/remotes/fork/lts
+          if git -C upstream fetch --quiet --filter=blob:none --shallow-since="$SINCE" \
+              https://github.com/wmandra/core.git "$FORK_BRANCH:refs/lts/fork"; then
+            echo "APPLIED_REF=refs/lts/fork" >> "$GITHUB_ENV"
           else
             echo "Could not fetch $FORK_BRANCH from the fork; the report counts from the base tag"
           fi
