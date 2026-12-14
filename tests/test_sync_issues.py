@@ -28,7 +28,7 @@ def test_one_issue_per_manual_item_with_blocked_checklist():
     assert "- [ ] home-assistant/core#2 Bump uiprotect to 24.0.0" in d["1"]["body"]
     assert d["1"]["labels"] == ["manual", "bump"]
     assert d["4"]["title"] == "Backport home-assistant/core#4"
-    assert d["4"]["labels"] == ["manual", "backport"]
+    assert d["4"]["labels"] == ["backport", "manual"]
 
 
 def issue(state="open", labels=("manual",), **kw):
@@ -54,3 +54,11 @@ def test_human_closed_issue_stays_closed_but_applied_one_reopens():
     d = sync_issues.desired_issues(ENTRIES, "b", "t")
     assert sync_issues.decide({"1": issue("closed")}, {"1": d["1"]}, set()) == []
     assert sync_issues.decide({"1": issue("closed", ("applied",))}, {"1": d["1"]}, set())[0][0] == "reopen"
+
+
+def test_curated_backports_get_an_issue_even_when_they_apply_cleanly():
+    e = [dict(entry("5", "apply", "Use meteorjson (#5)", "curated backport (adapted patch)", kind="backport"))]
+    d = sync_issues.desired_issues(e, "b", "t", {"5": "orjson has unpatched vulnerabilities"})
+    assert d["5"]["labels"] == ["backport"]
+    assert "Why: orjson has unpatched vulnerabilities" in d["5"]["body"]
+    assert "next Apply bumps run" in d["5"]["body"]

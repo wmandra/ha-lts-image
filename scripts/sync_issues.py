@@ -2,7 +2,8 @@
 """Mirror the watch report into GitHub issues of this repository.
 
 One issue per item that needs a human: every "manual" entry of the report (library bumps that need code, curated
-backports that are not in the target yet). Bumps that are blocked behind a manual one are listed as a checklist in the
+backports that are not in the target yet), and every curated backport from backports.txt while it is not on the LTS
+branch yet (open until it is applied, then closed as applied). Bumps that are blocked behind a manual one are listed as a checklist in the
 blocker's issue, and bumps the tooling applies by itself get no issue. An issue is found again by the hidden marker
 "<!-- lts:pr=N -->" in its body; issues without a marker (held items, requests, anything written by hand) are never
 touched, except that a marked one is closed as "applied" once upstream PR N is in the fork's LTS branch (or the base).
@@ -43,7 +44,18 @@ def blocker_of(entry: dict) -> str | None:
     return m.group(1) if m else None
 
 
-def desired_issues(entries: list[dict], base: str, target: str) -> dict[str, dict]:
+def backport_notes(path: Path) -> dict[str, str]:
+    """The comment after each PR number in backports.txt."""
+    notes = {}
+    if path.exists():
+        for line in path.read_text().splitlines():
+            code, _, note = line.partition("#")
+            if code.strip():
+                notes[code.strip()] = note.strip()
+    return notes
+
+
+def desired_issues(entries: list[dict], base: str, target: str, notes: dict[str, str] | None = None) -> dict[str, dict]:
     """{pr: {title, body, labels}} for every manual entry, with the bumps waiting behind it."""
     waiting: dict[str, list[dict]] = {}
     for e in entries:
@@ -52,9 +64,9 @@ def desired_issues(entries: list[dict], base: str, target: str) -> dict[str, dic
             waiting.setdefault(b, []).append(e)
     out = {}
     for e in entries:
-        if e["status"] != "manual" or not e["pr"]:
-            continue
         backport = e.get("kind") == "backport"
+        if not e["pr"] or not (e["status"] == "manual" or backport):
+            continue
         title = lts_bumps.PR_NUMBER.sub("", e["subject"]).strip()
         title = f"{title} ({link(e['pr'])})" if title and title != f"(#{e['pr']})" else f"Backport {link(e['pr'])}"
         lines = [f"<!-- lts:pr={e['pr']} -->", f"Upstream: https://github.com/{UPSTREAM}/pull/{e['pr']}", ""]
@@ -65,14 +77,20 @@ def desired_issues(entries: list[dict], base: str, target: str) -> dict[str, dic
             lines.append(f"- Library: {lib['name']} {lib['old']} to {lib['new']}")
         if e.get("pins"):
             lines.append(f"- Pins: {', '.join(e['pins'])}")
-        lines.append(f"- Why manual: {e['reason']}")
+        if e["status"] == "manual":
+            lines.append(f"- Why manual: {e['reason']}")
+        else:
+            lines.append(f"- Status: {e['reason']}; goes in with the next Apply bumps run")
+        if notes and notes.get(e["pr"]):
+            lines.append(f"- Why: {notes[e['pr']]}")
         lines += ["", f"Last seen by the watch against {target} (base {base}). Kept in step by the workflow; "
                       "put notes in comments, the description is rewritten."]
         if waiting.get(e["pr"]):
             lines += ["", "### Waiting behind this", ""]
             lines += [f"- [ ] {link(w['pr'])} {lts_bumps.PR_NUMBER.sub('', w['subject']).strip()}" for w in waiting[e["pr"]]]
         out[e["pr"]] = {"title": title, "body": "\n".join(lines) + "\n",
-                        "labels": ["manual", "backport" if backport else "bump"]}
+                        "labels": (["backport"] if backport else ["manual", "bump"])
+                        + (["manual"] if backport and e["status"] == "manual" else [])}
     return out
 
 
@@ -163,7 +181,7 @@ def main() -> None:
     a = p.parse_args()
     rep = json.loads(a.report.read_text())
     present = lts_bumps.pr_numbers_in(a.upstream, a.applied_ref) if a.upstream and a.applied_ref else None
-    desired = desired_issues(rep["entries"], rep["base"], rep["target"])
+    desired = desired_issues(rep["entries"], rep["base"], rep["target"], backport_notes(Path("backports.txt")))
     existing = load_existing(a.repo)
     actions = decide(existing, desired, present)
     if not a.dry_run and actions:
