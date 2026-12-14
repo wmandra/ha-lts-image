@@ -66,6 +66,18 @@ echo "applied=$APPLIED"
 git log --oneline "origin/$FORK_BRANCH..HEAD"
 # The constraints the image will have once the fork's files are overlaid (the gates must use these, not the base image's)
 cp homeassistant/package_constraints.txt "$OUT/package_constraints.txt"
+# Every library pin the branch now carries on top of the base (what the image build installs: scripts/image_inputs.sh),
+# not only the pending ones. Otherwise a pin merged earlier (orjson) is in the constraints but not in the test install,
+# and pip check complains about the base release's own metadata.
+git diff -U0 "$BASE" HEAD -- requirements.txt requirements_all.txt | python3 -c '
+import re, sys
+pins = set()
+for line in sys.stdin:
+    m = re.match(r"^\+([A-Za-z0-9_.\-]+(?:\[[^\]]*\])?==[^\s;#]+)", line)
+    if m:
+        pins.add(m.group(1))
+print("".join(p + "\n" for p in sorted(pins)), end="")
+' > "$OUT/gate_libs.txt"
 cat > "$OUT/run.env" <<ENV
 BASE=$BASE
 TARGET=$TARGET
