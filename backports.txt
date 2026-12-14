@@ -3,3 +3,4 @@
 197772  # Use meteorjson as a drop-in replacement for orjson (orjson has unpatched vulnerabilities)
 186677  # Bump orjson to 3.13.0 (needed by uiprotect 23.2+; the shim replaces the orjson module at runtime anyway). Adapted patch; comes after 197772.
 187983  # Bump airthings-cloud to 0.3.1 (a bump that also drops an async-timeout exception in script/hassfest/requirements.py, a dev script; the patch applies cleanly to 2026.10.4)
+186370  # Bump aiolyric to 2.2.1 (also adds @override and a return annotation in lyric/api.py, typing only; applies cleanly to 2026.10.4)
