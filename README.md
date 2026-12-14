@@ -3,24 +3,27 @@
 Unofficial personal LTS-style Home Assistant image: a pinned official release plus tracked library bumps.
 Not affiliated with or endorsed by the Open Home Foundation. Provided as is, with no support.
 
-Scaffolding for a stable Home Assistant image: one official release (the base) plus the library
-bumps for the integrations we run, taken from later official releases.
+A stable Home Assistant image: one official release (the base) plus the library bumps for the integrations we run,
+taken from later official releases, a few curated backports, and optional reviewed feature backports. A watch reports
+what upstream has moved, a gated workflow applies it to a fork, a build workflow makes the image, and issues track what
+is applied and what is waiting.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `watchlist.txt` | Integration domains to watch, one per line. Starts with `unifi`. |
+| `watchlist.txt` | Integration domains to watch, one per line (the integrations in use, plus `frontend`). |
 | `BASE_TAG` | The official release the image is based on (first line), for example `2026.10.4`. |
-| `scripts/lts_bumps.py` | Finds the bump-only changes between the base and a later tag and, with `--apply`, cherry-picks them. |
-| `.github/workflows/lts-watch.yml` | Weekly report against the newest stable tag. Also runs the tests. Changes nothing. |
+| `scripts/lts_bumps.py` | Finds the bump-only changes between the base and a later tag, sorts them (apply, manual, blocked), plans the curated backports, and with `--apply` cherry-picks them. `--applied-ref` leaves out what the fork's LTS branch already carries. |
+| `.github/workflows/lts-watch.yml` | Weekly report (Mondays) against the newest stable tag, counted against the fork's LTS branch. Also runs the tests and mirrors the manual items into issues (see below). Changes no code. |
 | `.github/workflows/apply-bumps.yml` | Manual. Applies the bumps to a branch of the fork, runs the gates in the official image, opens a pull request on its LTS branch and merges it only when `auto_merge` is on and the gates passed. Dry run and no merge by default. Needs the `FORK_TOKEN` secret. |
 | `backports.txt`, `backports/` | Curated upstream PR numbers taken whatever they touch (applied after the bumps). A `backports/<PR>.patch` is a hand-adapted version used when the upstream commit does not apply cleanly to our base; the commit keeps the "(#PR)" subject so it is skipped once the base contains it. |
 | `.github/workflows/release.yml` | The whole chain in one button: Apply bumps (real, auto-merge) then Build image with the label taken from the newest release the bumps came from. Stops red when the gates fail or the pull request stays open. Inputs: `target`, `push` (default on), `dry_run`, `build_if_nothing_new`. The two workflows it calls can still be run on their own. |
 | `scripts/sync_issues.py`, `.github/ISSUE_TEMPLATE/` | Mirrors the watch report into issues: one per manual item (library bumps that need code, backports not in the target), with the bumps waiting behind it as a checklist; bumps applied automatically get none. Closed as `applied` once the fork's LTS branch contains the upstream PR. Issues without the hidden `lts:pr` marker (held items, contributor requests) are never touched. The watch runs it as a dry run by default; `sync` creates and changes issues, and the repository variable `LTS_ISSUES=on` turns it on for the weekly run. |
 | `scripts/apply_bumps.sh` | Step 1 of that workflow: prepares the branch locally, pushes nothing. |
-| `scripts/check_bumps.sh`, `scripts/walk_imports.py` | Step 2, the gates: the libraries install together under the base release's constraints, `pip check` is clean, and no watched integration module newly fails to import. Needs docker. |
+| `scripts/check_bumps.sh`, `scripts/walk_imports.py` | Step 2, the gates: every library pin the branch carries (not only the pending ones, as the image build installs them) installs together under the LTS branch's constraints, `pip check` is clean after the base metadata is synced, no watched integration module newly fails to import, and core still imports (with the orjson shim taking over `import orjson` when installed). Needs docker. |
 | `Dockerfile`, `scripts/image_inputs.sh`, `scripts/check_image.sh`, `.github/workflows/build-image.yml` | The image: the official base plus the fork's changed `homeassistant/` files and library pins. The workflow builds linux/amd64, runs the image checks (imports, installed versions, orjson shim, start with an empty config) and pushes to Docker Hub only when `push` is on. `fork_branch` builds and checks another branch of the fork instead of the LTS branch (a test of a feature backport pull request before it is merged); it cannot be combined with `push`. Tags: `<base>-LTS-<label>` an immutable `-r<run>` copy, and `<base>-LTS-latest` (moves with every push, never past the base). |
+| `scripts/sync_metadata.py`, `scripts/patch_frontend.py`, `scripts/release_notes.sh` | Image build helpers: rewrite the installed `homeassistant` metadata to the pins we changed (so `pip check` is clean); add the "LTS patch notes" entry to the About page of the frontend (the build fails if a new bundle no longer matches); write the release notes. |
 | `scripts/publish_bumps.sh` | Step 3: push, pull request, optional rebase-merge (keeps one commit per upstream PR, which the next run relies on). |
 | `tests/` | Tests on a small synthetic repository. |
 
@@ -29,7 +32,7 @@ bumps for the integrations we run, taken from later official releases.
 From the safest to the riskiest, each layer sits on the one before:
 
 1. **Base**: the official release image, unchanged.
-2. **Library bumps**: bump-only upstream changes of the watched integrations, so integrations keep working with their third-party services. Applied by Apply bumps, gated.
+2. **Library bumps**: bump-only upstream changes of the watched integrations, so integrations keep working with their third-party services. Applied by Apply bumps, gated. A bump that also needs a small code change can be taken whole through `backports.txt` once it has been checked against the base.
 3. **Security patches**: just enough to mitigate a vulnerability (`backports.txt`, with an adapted patch in `backports/` where needed).
 4. **Feature backports**: nice to have, the highest risk of breaking the image. A pull request on the fork's LTS branch, reviewed and merged by hand, only for changes already in a tagged upstream release. Every code file is checked against the base before it goes in, because a clean merge does not mean the code has what it needs from the base.
 
@@ -45,7 +48,15 @@ Every upstream PR between the base and the target tag that changes a watched int
   code change. Take a library's bumps in order and stop at the first one that needs code.
 - **ignored** (JSON only): a manifest change that is not a library version change.
 
-PRs already in the base are left out. Only stable release tags count as targets, never betas.
+PRs already in the base or in the fork's LTS branch are left out. Only stable release tags count as targets, never betas.
+
+## Issues
+
+Issues mirror the watch report (`scripts/sync_issues.py`): one per item that needs a human (a manual bump, a curated
+backport until it is applied), with the bumps waiting behind it as a checklist. Labels: `bump`, `backport`, `manual`,
+`held` (deliberately on hold, set by hand and kept by the sync), `applied`, `request`. An issue closes as `applied`
+once the fork's LTS branch contains the upstream PR. Issues without the hidden `lts:pr` marker are never touched. The
+upstream PR number in a title is written `home-assistant/core#N`.
 
 ## Run it locally
 
@@ -58,12 +69,10 @@ python scripts/lts_bumps.py --repo upstream --base 2026.10.4 --target 2026.12.2 
 `--apply` cherry-picks the "apply" PRs, oldest first, onto the current branch of `--repo`. The branch must be
 cut from the base tag. A conflict aborts that pick and blocks later bumps of the same library.
 
-## What is not here yet
+## Not here yet
 
-- A dependency check: that the bumped libraries still install together under the base's constraints.
-- A test that the watched integrations still load.
-- A second watch list for core packages (security fixes such as orjson).
-- Building the image.
+- A second watch list for core packages (security fixes such as orjson, cryptography, aiohttp): planned, not built.
+- Tracking of upstream security advisories as issues.
 
 ## License
 
