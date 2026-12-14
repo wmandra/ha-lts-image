@@ -2,7 +2,9 @@ name: LTS watch
 
 # Report only. Looks at the newest official Home Assistant release tag and lists the library bumps
 # for the integrations in watchlist.txt that can be applied on top of BASE_TAG and are not yet on the fork's LTS
-# branch (the curated backports are counted the same way). Changes nothing.
+# branch (the curated backports are counted the same way). Changes nothing in the code. It can also mirror the manual
+# items into issues of this repository (scripts/sync_issues.py): on the weekly run when the repository variable
+# LTS_ISSUES is "on", and on a manual run according to the issues input.
 on:
   schedule:
     - cron: "17 9 * * 1"
@@ -15,9 +17,15 @@ on:
         description: "Target tag, or latest for the newest stable release"
         required: false
         default: latest
+      issues:
+        description: "Issues: off, dry-run (print what would change) or sync (create, update and close issues)"
+        type: choice
+        options: [dry-run, off, sync]
+        default: dry-run
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   watch:
@@ -66,6 +74,16 @@ jobs:
 
       - name: Show the report
         run: cat report/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ github.event_name == 'schedule' && (vars.LTS_ISSUES == 'on' && 'sync' || 'off') || inputs.issues }}
+        run: |
+          [ "$MODE" = off ] && exit 0
+          python scripts/sync_issues.py --report report/report.json --upstream upstream \
+            ${APPLIED_REF:+--applied-ref "$APPLIED_REF"} $([ "$MODE" = dry-run ] && echo --dry-run) | tee issues.txt
+          { echo "## Issues ($MODE)"; echo '```'; cat issues.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v6
         with:

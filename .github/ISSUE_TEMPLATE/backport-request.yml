@@ -1,0 +1,28 @@
+name: Backport request
+description: Ask for an upstream Home Assistant change to be added to the LTS image
+labels: [request]
+body:
+  - type: input
+    id: pr
+    attributes:
+      label: Upstream pull request
+      description: Number or link of the pull request in home-assistant/core
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Layer
+      options:
+        - Library bump (keeps an integration working with its service)
+        - Security patch
+        - Feature backport
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What breaks or is missing without it. Include the integration and your Home Assistant version.
+    validations:
+      required: true
