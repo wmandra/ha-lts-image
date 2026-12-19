@@ -8,6 +8,12 @@ taken from later official releases, a few curated backports, and optional review
 what upstream has moved, a gated workflow applies it to a fork, a build workflow makes the image, and issues track what
 is applied and what is waiting.
 
+## Links
+
+- Image on Docker Hub: https://hub.docker.com/r/wmandra/ha-lts (`wmandra/ha-lts`, linux/amd64)
+- Fork the image is built from (branch `lts/<year>.<month>`, for example `lts/2026.10`): https://github.com/wmandra/core
+- Patch notes for every pushed image: [Releases](https://github.com/wmandra/ha-lts-image/releases)
+
 ## Files
 
 | File | Purpose |
@@ -18,7 +24,7 @@ is applied and what is waiting.
 | `.github/workflows/lts-watch.yml` | Weekly report (Mondays) against the newest stable tag, counted against the fork's LTS branch. Also runs the tests and mirrors the manual items into issues (see below). Changes no code. |
 | `.github/workflows/apply-bumps.yml` | Manual. Applies the bumps to a branch of the fork, runs the gates in the official image, opens a pull request on its LTS branch and merges it only when `auto_merge` is on and the gates passed. Dry run and no merge by default. Needs the `FORK_TOKEN` secret. |
 | `backports.txt`, `backports/` | Curated upstream PR numbers taken whatever they touch (applied after the bumps). A `backports/<PR>.patch` is a hand-adapted version used when the upstream commit does not apply cleanly to our base; the commit keeps the "(#PR)" subject so it is skipped once the base contains it. |
-| `.github/workflows/release.yml` | The whole chain in one button: Apply bumps (real, auto-merge) then Build image with the label taken from the newest release the bumps came from. Stops red when the gates fail or the pull request stays open. Inputs: `target`, `push` (default on), `dry_run`, `build_if_nothing_new`. The two workflows it calls can still be run on their own. |
+| `.github/workflows/release.yml` | The whole chain in one button: Apply bumps (real, auto-merge) then Build image with the label taken from the newest release the bumps came from. Stops red when the gates fail or the pull request stays open. When there was nothing new to apply it still builds if the fork branch has changes that are not in the last pushed image (`scripts/unbuilt_check.sh`, which reads the fork commit in the newest GitHub Release). Inputs: `target`, `push` (default on), `dry_run`, `build_if_nothing_new`. The two workflows it calls can still be run on their own. |
 | `scripts/sync_issues.py`, `.github/ISSUE_TEMPLATE/` | Mirrors the watch report into issues: one per manual item (library bumps that need code, backports not in the target), with the bumps waiting behind it as a checklist; bumps applied automatically get none. Closed as `applied` once the fork's LTS branch contains the upstream PR. Issues without the hidden `lts:pr` marker (held items, contributor requests) are never touched. The watch runs it as a dry run by default; `sync` creates and changes issues, and the repository variable `LTS_ISSUES=on` turns it on for the weekly run. |
 | `scripts/apply_bumps.sh` | Step 1 of that workflow: prepares the branch locally, pushes nothing. |
 | `scripts/check_bumps.sh`, `scripts/walk_imports.py` | Step 2, the gates: every library pin the branch carries (not only the pending ones, as the image build installs them) installs together under the LTS branch's constraints, `pip check` is clean after the base metadata is synced, no watched integration module newly fails to import, and core still imports (with the orjson shim taking over `import orjson` when installed). Needs docker. |
