@@ -169,14 +169,24 @@ def plan_backports(repo: Path, base: str, target: str, numbers: list[str], appli
         if n in present:
             continue
         c = found.get(n)
+        patch = patch_dir / f"{n}.patch" if patch_dir else None
+        patch = patch if patch and patch.exists() else None
+        if c is None and patch is not None:
+            # Merged upstream but not in the target release yet: a hand-adapted patch is self-contained, so it can
+            # go in now. The subject keeps "(#PR)" so the PR counts as present once the base or branch has it.
+            first = (patch.read_text().splitlines() or [""])[0]
+            title = first.lstrip("# ").strip() if first.startswith("#") else ""
+            subject = title if title.endswith(f"(#{n})") else f"{title or 'Backport of upstream PR'} (#{n})"
+            entries.append({"pr": n, "sha": None, "subject": subject, "domains": [], "libraries": [], "pins": [],
+                            "kind": "backport", "status": "apply", "patch": str(patch),
+                            "reason": f"curated backport (adapted patch, not in {target} yet)"})
+            continue
         if c is None:
             entries.append({"pr": n, "sha": None, "subject": f"(#{n})", "domains": [], "libraries": [], "pins": [],
                             "kind": "backport", "status": "manual", "reason": f"not in {target}"})
             continue
         diff = git(repo, "show", "-U0", "--format=", c["sha"], "--", *PIN_FILES).stdout
         pins = sorted({f"{m.group(1)}=={m.group(2)}" for m in map(PIN.match, diff.splitlines()) if m})
-        patch = patch_dir / f"{n}.patch" if patch_dir else None
-        patch = patch if patch and patch.exists() else None
         entries.append({"pr": n, "sha": c["sha"], "subject": c["subject"], "domains": [], "libraries": [],
                         "pins": pins, "kind": "backport", "status": "apply", "patch": str(patch) if patch else None,
                         "reason": "curated backport" + (" (adapted patch)" if patch else "")})
@@ -245,7 +255,8 @@ def apply(repo: Path, base: str, entries: list[dict]) -> None:
         if e.get("patch"):
             r = git(repo, "apply", "--index", e["patch"], check=False)
             if r.returncode == 0:
-                git(repo, "commit", "-q", "-m", f"{e['subject']}\n\nAdapted backport of upstream commit {e['sha']}.")
+                git(repo, "commit", "-q", "-m", f"{e['subject']}\n\nAdapted backport of upstream PR #{e['pr']}"
+                               + (f", commit {e['sha']}." if e["sha"] else " (not in a release yet)."))
                 e["applied"] = "ok"
                 continue
             git(repo, "reset", "-q", "--hard", "HEAD", check=False)

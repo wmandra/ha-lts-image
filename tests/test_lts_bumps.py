@@ -220,3 +220,27 @@ def test_patch_frontend_reports_what_it_could_not_find():
     import patch_frontend
     _, done = patch_frontend.patch_text(SAMPLE_ARRAY + "no render here", "u", "l")
     assert done == {"entry": True, "href": False, "label": False}
+
+
+def test_an_adapted_patch_is_applied_before_the_pr_is_in_a_release_and_counts_as_present_afterwards(tmp_path):
+    repo = make_repo(tmp_path)
+    run(repo, "tag", "2026.11.0")
+    run(repo, "checkout", "-q", "-b", "lts", "2026.10.4")
+    patches = tmp_path / "backports"
+    patches.mkdir()
+    body = ("diff --git a/requirements_all.txt b/requirements_all.txt\n--- a/requirements_all.txt\n"
+            "+++ b/requirements_all.txt\n@@ -1 +1,2 @@\n x\n+fix==1\n")
+    (patches / "60.patch").write_text("# Fix the thing (#60)\n" + body)
+    (patches / "61.patch").write_text(body.replace("fix==1", "other==1"))
+    entries = lts_bumps.plan_backports(repo, "2026.10.4", "2026.11.0", ["60"], "HEAD", patches)
+    assert [(e["pr"], e["status"], e["sha"]) for e in entries] == [("60", "apply", None)]
+    assert entries[0]["subject"] == "Fix the thing (#60)"
+    lts_bumps.apply(repo, "2026.10.4", entries)
+    assert entries[0]["applied"] == "ok"
+    assert lts_bumps.plan_backports(repo, "2026.10.4", "2026.11.0", ["60"], "HEAD", patches) == []
+    # a patch without a title header still gets a subject that carries the PR number
+    plain = lts_bumps.plan_backports(repo, "2026.10.4", "2026.11.0", ["61"], "HEAD", patches)
+    assert plain[0]["subject"].endswith("(#61)")
+    # no patch and not in the target release: still manual
+    assert lts_bumps.plan_backports(repo, "2026.10.4", "2026.11.0", ["62"], "HEAD", patches)[0]["status"] == "manual"
+
