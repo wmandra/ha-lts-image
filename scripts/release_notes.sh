@@ -13,6 +13,7 @@ echo "- Image: \`$IMAGE:$TAG\` (also \`$IMAGE:$BASE-LTS-latest\`)"
 [ -n "$DIGEST" ] && echo "- Digest: \`$DIGEST\`"
 echo "- Built: $(date -u +%F)"
 echo "- Fork tip: \`$(cat build/FORK_TIP)\`"
+echo "- Fork commit: \`$(cat build/FORK_SHA)\`"
 echo "- Reported version: \`$BASE.$(printf '%04d%02d%02d' $(echo "$LABEL" | tr . ' '))\`"
 echo
 echo "## Changes on top of $BASE"

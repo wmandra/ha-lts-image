@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       build_if_nothing_new:
-        description: "Build the image even when there was nothing new to apply"
+        description: "Build the image even when there was nothing new to apply and the fork has no changes missing from the last pushed image"
         type: boolean
         default: false
 
@@ -35,9 +35,28 @@ jobs:
       auto_merge: true
     secrets: inherit
 
-  build:
+  # Apply bumps found nothing new: still build when the fork's LTS branch has moved since the last pushed image
+  # (for example a backport merged earlier), so merged work is never left out of an image.
+  unbuilt:
     needs: apply
-    if: ${{ !inputs.dry_run && (needs.apply.outputs.state == 'merged' || (needs.apply.outputs.state == 'nothing' && inputs.build_if_nothing_new)) }}
+    if: ${{ !inputs.dry_run && needs.apply.outputs.state == 'nothing' }}
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Has the fork moved since the last pushed image?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RESULT="$(scripts/unbuilt_check.sh)"
+          echo "build=$RESULT" >> "$GITHUB_OUTPUT"
+          echo "Fork changes not yet in a pushed image: $RESULT" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: [apply, unbuilt]
+    if: ${{ always() && needs.apply.result == 'success' && !inputs.dry_run && (needs.apply.outputs.state == 'merged' || (needs.apply.outputs.state == 'nothing' && (inputs.build_if_nothing_new || needs.unbuilt.outputs.build == 'yes'))) }}
     uses: ./.github/workflows/build-image.yml
     with:
       label: ${{ needs.apply.outputs.target }}
@@ -55,8 +74,7 @@ jobs:
         run: |
           case "$STATE" in
             merged)  echo "Bumps merged into the fork; the image is built by the next job." >> "$GITHUB_STEP_SUMMARY" ;;
-            nothing) echo "Nothing new to apply." >> "$GITHUB_STEP_SUMMARY"
-                     echo "Nothing new to apply (tick build_if_nothing_new to build anyway)." ;;
+            nothing) echo "Nothing new to apply. An image is still built when the fork branch has changes that are not in the last pushed image (see the unbuilt job), or when build_if_nothing_new is ticked." >> "$GITHUB_STEP_SUMMARY" ;;
             dryrun)  echo "Dry run: nothing merged, nothing built." >> "$GITHUB_STEP_SUMMARY" ;;
             open)    echo "A pull request is left open on the fork (gates failed or the merge did not go through). No image was built." >> "$GITHUB_STEP_SUMMARY"
                      echo "::error::The pull request on the fork stays open for review; no image was built."
