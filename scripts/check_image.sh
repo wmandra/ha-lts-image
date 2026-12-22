@@ -9,6 +9,7 @@ TMP="$(mktemp -d)"
 grep -v '^\s*#' watchlist.txt | sed '/^\s*$/d' > "$TMP/domains.txt"
 cp scripts/walk_imports.py "$TMP/"
 cp build/libs.txt "$TMP/libs.txt"
+grep -v '^\s*#' strip.txt | sed 's/#.*//; s/[[:space:]]//g; /^$/d' > "$TMP/stripped.txt"
 cat > "$TMP/inside.sh" <<'INNER'
 set -eu
 echo "== pip check"; pip check
@@ -36,6 +37,24 @@ assert hits, "LTS patch notes entry missing from the frontend bundle"
 PY
 echo "== watched integrations import"
 python3 /check/walk_imports.py /check/domains.txt
+echo "== stripped integrations (strip.txt)"
+python3 - <<PY
+import re
+from pathlib import Path
+import homeassistant
+from homeassistant.generated import application_credentials, config_flows, dhcp
+domains = [d for d in Path("/check/stripped.txt").read_text().split() if d]
+assert domains, "strip.txt lists nothing"
+flows = set(config_flows.FLOWS["integration"]) | set(config_flows.FLOWS["helper"])
+generated = Path(homeassistant.__file__).parent / "generated"
+for d in domains:
+    assert d not in flows, f"{d} is still in the config flows list"
+    assert d not in application_credentials.APPLICATION_CREDENTIALS, f"{d} still has application credentials"
+    assert all(m["domain"] != d for m in dhcp.DHCP), f"{d} still has DHCP matchers"
+    for f in generated.glob("*.py"):
+        assert not re.search(rf'"{d}"', f.read_text()), f"{d} still appears in {f.name}"
+    print(d, "absent from the generated files")
+PY
 echo "== installed library versions"
 while IFS= read -r pin; do
   name="${pin%%==*}"; want="${pin##*==}"

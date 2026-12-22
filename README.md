@@ -19,6 +19,7 @@ is applied and what is waiting.
 | File | Purpose |
 |---|---|
 | `watchlist.txt` | Integration domains to watch, one per line (the integrations in use, plus `frontend`). |
+| `strip.txt`, `scripts/strip_integrations.py` | Integrations made impossible to add (domain, then `#` and the issue with the reason). At build time the script removes each domain from the generated config flow and application credentials lists and from the DHCP, zeroconf, SSDP, USB and Bluetooth matcher lists, so it is gone from Add Integration and no "Discovered" card appears. Integration files and libraries stay; a domain with no flow or discovery entry (such as `familyhub`) is reported and left. The build and `check_image.sh` fail if a listed domain is still in a generated file. An existing config entry for such an integration is not touched by this, so check `.storage/core.config_entries` before adding a domain. |
 | `BASE_TAG` | The official release the image is based on (first line), for example `2026.10.4`. |
 | `scripts/lts_bumps.py` | Finds the bump-only changes between the base and a later tag, sorts them (apply, manual, blocked), plans the curated backports, and with `--apply` cherry-picks them. `--applied-ref` leaves out what the fork's LTS branch already carries. |
 | `.github/workflows/lts-watch.yml` | Weekly report (Mondays) against the newest stable tag, counted against the fork's LTS branch. Also runs the tests and mirrors the manual items into issues (see below). Changes no code. |

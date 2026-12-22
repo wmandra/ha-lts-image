@@ -19,6 +19,8 @@ COPY build/overlay /tmp/overlay
 COPY build/libs.txt /tmp/libs.txt
 COPY build/sync_metadata.py /tmp/sync_metadata.py
 COPY build/patch_frontend.py /tmp/patch_frontend.py
+COPY build/strip_integrations.py /tmp/strip_integrations.py
+COPY build/strip.txt /tmp/strip.txt
 RUN set -eu; \
     SP="$(python3 -c 'import homeassistant, os; print(os.path.dirname(os.path.dirname(homeassistant.__file__)))')"; \
     cp -a /tmp/overlay/. "$SP/"; \
@@ -36,6 +38,13 @@ RUN set -eu; \
       sed -i "s/^PATCH_VERSION: Final = \"\([0-9]*\)\"$/PATCH_VERSION: Final = \"\1.${LTS_LEVEL}\"/" "$F"; \
       python3 -c 'from homeassistant.const import __version__ as v; print("version:", v)'; \
     fi
+
+# Integrations that cannot be added (strip.txt): removed from the generated config flow, discovery and application
+# credentials lists. No integration files are deleted and no libraries are uninstalled. Runs after the overlay, which
+# may carry generated files of its own.
+RUN set -eu; \
+    python3 /tmp/strip_integrations.py /tmp/strip.txt; \
+    rm -f /tmp/strip_integrations.py /tmp/strip.txt
 
 # About page: an extra "LTS patch notes (modified image)" entry right below the official Changelog.
 RUN set -eu; \

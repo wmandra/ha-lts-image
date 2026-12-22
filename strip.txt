@@ -1,0 +1,6 @@
+# Integrations made impossible to add in the image: removed from the generated lists that drive the
+# Add Integration dialog, discovery (DHCP, zeroconf, SSDP, USB, Bluetooth) and application credentials.
+# One domain per line, then "#" and the issue that holds the reason. Files and libraries stay in the image.
+# Applied at build time by scripts/strip_integrations.py; checked by scripts/check_image.sh.
+smartthings  # https://github.com/wmandra/ha-lts-image/issues/11
+familyhub    # https://github.com/wmandra/ha-lts-image/issues/12 (no config flow or discovery entry: nothing to remove, listed so the image check keeps it that way)
