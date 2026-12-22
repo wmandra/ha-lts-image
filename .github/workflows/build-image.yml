@@ -83,6 +83,8 @@ jobs:
             echo
             echo "This workflow only builds what is already on that branch. New upstream bumps get there through Apply bumps (real run), so run that first."
             echo
+            scripts/stripped_section.sh
+            echo
             echo "Library pins installed:"
             echo '```'; cat build/libs.txt; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

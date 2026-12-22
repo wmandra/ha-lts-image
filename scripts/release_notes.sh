@@ -24,6 +24,8 @@ while IFS=$'\t' read -r sha subject; do
   else echo "- $subject (\`$sha\`)"; fi
 done < build/CHANGES.tsv
 echo
+scripts/stripped_section.sh
+echo
 echo "## Installed library pins"
 echo
 echo '```'; cat build/libs.txt; echo '```'
