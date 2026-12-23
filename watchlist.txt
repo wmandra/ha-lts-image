@@ -1,18 +1,19 @@
 # Integrations whose library bumps are tracked. One domain per line.
 # Start small; add a domain only when you run that integration.
-unifi
-hue
 airthings
 apple_tv
 august
 flo
-lyric
-tradfri
+frontend
+hue
 lutron_caseta
+lyric
 mqtt
 nws
 spotify
 tplink
+tradfri
+unifi
 unifiprotect
 waze_travel_time
-frontend
+wled
