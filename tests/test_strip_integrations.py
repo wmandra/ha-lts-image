@@ -1,4 +1,5 @@
 """Tests for scripts/strip_integrations.py on small synthetic generated files."""
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -62,12 +63,35 @@ ZEROCONF = '''ZEROCONF = {
 '''
 
 
+INTEGRATIONS = {
+    "integration": {
+        "samsung": {
+            "name": "Samsung",
+            "integrations": {
+                "familyhub": {"integration_type": "hub", "config_flow": False, "name": "Samsung Family Hub"},
+                "samsungtv": {"integration_type": "device", "config_flow": True, "name": "Samsung TV"},
+            },
+        },
+        "smartthings": {"name": "SmartThings", "integration_type": "hub", "config_flow": True},
+        "smarttub": {"name": "SmartTub", "integration_type": "hub", "config_flow": True},
+    },
+    "helper": {"group": {"name": "Group", "integration_type": "helper", "config_flow": True}},
+    "translated_name": ["smartthings", "other"],
+}
+
+
 def make(tmp_path: Path, **files: str) -> Path:
     gen = tmp_path / "generated"
     gen.mkdir()
     for name, text in files.items():
         (gen / f"{name}.py").write_text(text)
     return gen
+
+
+def make_json(gen: Path) -> Path:
+    path = gen / "integrations.json"
+    path.write_text(json.dumps(INTEGRATIONS, indent=2) + "\n")
+    return path
 
 
 def run(tmp_path: Path, domains: str, gen: Path):
@@ -93,6 +117,34 @@ def test_removes_flow_credentials_and_discovery(tmp_path):
     dhcp = (gen / "dhcp.py").read_text()
     assert '"domain": "samsungtv"' in dhcp and '"domain": "smlight"' in dhcp
     assert '"domain": "other"' in (gen / "zeroconf.py").read_text()
+
+
+def test_removes_the_domain_from_the_integrations_json_the_add_dialog_is_built_from(tmp_path):
+    gen = make(tmp_path, config_flows=CONFIG_FLOWS)
+    path = make_json(gen)
+    r = run(tmp_path, "smartthings\nfamilyhub\n", gen)
+    assert r.returncode == 0, r.stderr
+    assert "smartthings: config_flows.py x2, integrations.json x2" in r.stdout
+    assert "familyhub: integrations.json x1" in r.stdout
+    data = json.loads(path.read_text())
+    assert "smartthings" not in data["integration"]
+    assert "familyhub" not in data["integration"]["samsung"]["integrations"]
+    assert "samsungtv" in data["integration"]["samsung"]["integrations"]
+    assert "smarttub" in data["integration"] and "group" in data["helper"]
+    assert data["translated_name"] == ["other"]
+    # nothing else about the file changes (same layout, so a diff against the original shows only the removals)
+    assert path.read_text() == json.dumps(data, indent=2) + "\n"
+
+
+def test_a_helper_entry_and_a_rerun_of_the_integrations_json(tmp_path):
+    gen = make(tmp_path)
+    path = make_json(gen)
+    assert run(tmp_path, "group\n", gen).returncode == 0
+    assert "group" not in json.loads(path.read_text())["helper"]
+    before = path.read_text()
+    r = run(tmp_path, "group\n", gen)
+    assert r.returncode == 0 and "nothing to remove" in r.stdout
+    assert path.read_text() == before
 
 
 def test_domain_without_entries_is_not_an_error_and_a_rerun_changes_nothing(tmp_path):

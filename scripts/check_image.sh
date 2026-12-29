@@ -53,6 +53,7 @@ for d in domains:
     assert all(m["domain"] != d for m in dhcp.DHCP), f"{d} still has DHCP matchers"
     for f in generated.glob("*.py"):
         assert not re.search(rf'"{d}"', f.read_text()), f"{d} still appears in {f.name}"
+    assert not re.search(rf'"{d}":', (generated / "integrations.json").read_text()), f"{d} still in integrations.json (Add Integration)"
     print(d, "absent from the generated files")
 PY
 echo "== installed library versions"
