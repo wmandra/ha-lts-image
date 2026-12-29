@@ -8,7 +8,10 @@ installed Home Assistant (homeassistant/generated/, found from the installed pac
 - config_flows.py and application_credentials.py: the quoted domain line is removed (the integration is no longer
   offered in Add Integration and has no application credentials);
 - dhcp.py, zeroconf.py, ssdp.py, usb.py and bluetooth.py: every matcher block of the domain is removed (no
-  "Discovered: ..." cards).
+  "Discovered: ..." cards);
+- integrations.json: the domain is removed as an integration or helper, from the "integrations" of any brand that
+  lists it, and from translated_name. This file is what the Add Integration dialog is built from, so without this
+  the integration is still offered there (and starts its config flow when picked).
 
 Nothing else changes: no integration files are deleted and no libraries are uninstalled, and the edits are text
 removals in generated files, so a base move that regenerates them is handled by running this again. A domain with
@@ -18,6 +21,7 @@ After the edits the script fails when the domain still appears as a quoted strin
 generated file or a changed layout cannot silently leave the integration discoverable.
 """
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -61,6 +65,34 @@ def strip_blocks(text: str, domain: str) -> tuple[str, int]:
     return text, count
 
 
+def strip_json(data: dict, domain: str) -> int:
+    """Remove the domain from the parsed integrations.json; returns how many entries went."""
+    count = 0
+    for section in ("integration", "helper"):
+        entries = data.get(section, {})
+        if entries.pop(domain, None) is not None:
+            count += 1
+        for entry in entries.values():
+            members = entry.get("integrations")
+            if isinstance(members, dict) and members.pop(domain, None) is not None:
+                count += 1
+    names = data.get("translated_name")
+    if isinstance(names, list) and domain in names:
+        names.remove(domain)
+        count += 1
+    return count
+
+
+def json_has(data: dict, domain: str) -> bool:
+    for section in ("integration", "helper"):
+        entries = data.get(section, {})
+        if domain in entries:
+            return True
+        if any(isinstance(e.get("integrations"), dict) and domain in e["integrations"] for e in entries.values()):
+            return True
+    return domain in (data.get("translated_name") or [])
+
+
 def find_generated() -> Path:
     import homeassistant  # noqa: PLC0415
     return Path(homeassistant.__file__).parent / "generated"
@@ -75,6 +107,8 @@ def main() -> int:
     if not generated.is_dir():
         raise SystemExit(f"not a directory: {generated}")
     domains = read_domains(args.strip_file)
+    json_path = generated / "integrations.json"
+    descriptions = json.loads(json_path.read_text()) if json_path.exists() else None
 
     for domain in domains:
         removed = []
@@ -92,9 +126,17 @@ def main() -> int:
                 if n:
                     path.write_text(text)
                     removed.append(f"{name} x{n}")
+        if descriptions is not None:
+            n = strip_json(descriptions, domain)
+            if n:
+                removed.append(f"integrations.json x{n}")
         print(f"{domain}: " + (", ".join(removed) if removed else "nothing to remove (no flow or discovery entry)"))
 
+    if descriptions is not None:
+        json_path.write_text(json.dumps(descriptions, indent=2) + "\n")
     left = []
+    if descriptions is not None:
+        left += [f"integrations.json: {d}" for d in domains if json_has(descriptions, d)]
     for path in sorted(generated.glob("*.py")):
         text = path.read_text()
         for domain in domains:
