@@ -49,4 +49,5 @@ git log --no-merges --reverse --format="%h%x09%s" "$BASE..HEAD" > "$BUILD/CHANGE
 cp "$ROOT/scripts/sync_metadata.py" "$BUILD/sync_metadata.py"
 cp "$ROOT/scripts/patch_frontend.py" "$BUILD/patch_frontend.py"
 cp "$ROOT/scripts/strip_integrations.py" "$BUILD/strip_integrations.py"
+cp "$ROOT/scripts/disable_discovery.py" "$BUILD/disable_discovery.py"
 cp "$ROOT/strip.txt" "$BUILD/strip.txt"
