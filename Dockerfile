@@ -21,6 +21,7 @@ COPY build/sync_metadata.py /tmp/sync_metadata.py
 COPY build/patch_frontend.py /tmp/patch_frontend.py
 COPY build/strip_integrations.py /tmp/strip_integrations.py
 COPY build/strip.txt /tmp/strip.txt
+COPY build/disable_discovery.py /tmp/disable_discovery.py
 RUN set -eu; \
     SP="$(python3 -c 'import homeassistant, os; print(os.path.dirname(os.path.dirname(homeassistant.__file__)))')"; \
     cp -a /tmp/overlay/. "$SP/"; \
@@ -45,6 +46,14 @@ RUN set -eu; \
 RUN set -eu; \
     python3 /tmp/strip_integrations.py /tmp/strip.txt; \
     rm -f /tmp/strip_integrations.py /tmp/strip.txt
+
+# Discovery off: Home Assistant's discovery_flow helper, which every discovery source (zeroconf, SSDP, DHCP, USB,
+# Bluetooth, MQTT) calls to start a flow, returns at once, so no "Discovered" cards appear. The listeners, scanners and
+# mDNS publishing keep running. The build fails if the helper no longer looks as expected. Runs after the overlay,
+# which may carry a changed copy of the helper.
+RUN set -eu; \
+    python3 /tmp/disable_discovery.py; \
+    rm -f /tmp/disable_discovery.py
 
 # About page: an extra "LTS patch notes (modified image)" entry right below the official Changelog.
 RUN set -eu; \

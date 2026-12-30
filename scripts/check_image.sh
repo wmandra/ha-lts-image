@@ -56,6 +56,25 @@ for d in domains:
     assert not re.search(rf'"{d}":', (generated / "integrations.json").read_text()), f"{d} still in integrations.json (Add Integration)"
     print(d, "absent from the generated files")
 PY
+echo "== discovery is off"
+python3 - <<PY
+import logging
+from unittest.mock import MagicMock
+from homeassistant.helpers import discovery_flow
+from homeassistant.core import CoreState
+src = open(discovery_flow.__file__).read()
+assert "# LTS image: discovery is disabled" in src, "discovery_flow.py is not patched"
+for source in ("zeroconf", "ssdp", "dhcp", "usb", "bluetooth", "mqtt"):
+    hass = MagicMock()
+    hass.data = {}
+    hass.state = CoreState.running
+    hass.is_stopping = False
+    hass.config_entries.flow.async_has_matching_discovery_flow.return_value = False
+    assert discovery_flow.async_create_flow(hass, "hue", {"source": source}, {}) is None
+    assert not hass.async_create_background_task.called, f"a {source} discovery flow was started"
+    assert not hass.data, f"a dispatcher was created for {source}"
+print("discovery flows are dropped")
+PY
 echo "== installed library versions"
 while IFS= read -r pin; do
   name="${pin%%==*}"; want="${pin##*==}"
